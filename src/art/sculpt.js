@@ -3,6 +3,11 @@
 import * as THREE from 'three';
 
 const { hypot, min, max, exp, abs, sin, cos, sqrt, PI } = Math;
+let detail = 1;
+/** Coarser meshes for the game: 1 is the art page, 2 has about a quarter of the triangles. */
+export const setDetail = (d) => { detail = d; };
+export const getDetail = () => detail;
+const fewer = (n, least) => max(min(n, least), Math.round(n / detail));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /** Rounded cone from a to b. bone: who moves it. k: how softly it melts into the others. cut: carve instead. */
@@ -29,7 +34,8 @@ function field(prims, x, y, z) {
 }
 
 /** Mesh the melted shape at `step` metres. Returns { geo, skin }: skin gives bone weights by nearness. */
-export function sculpt(prims, step) {
+export function sculpt(prims, step, most = 1) { // most: coarsest step allowed, for thin parts
+  step = min(step * detail, max(step, most));
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (const p of prims) if (!p.cut) for (let i = 0; i < 3; i++) {
     const a = p.c ? p.c[i] - p.r[i] : min(p.a[i] - p.ra, p.b[i] - p.rb), b = p.c ? p.c[i] + p.r[i] : max(p.a[i] + p.ra, p.b[i] + p.rb);
@@ -74,6 +80,7 @@ export function sculpt(prims, step) {
 
 /** Grid surface: f(u, v) -> [x, y, z], u and v 0..1. */
 export function sheet(f, us, vs) {
+  us = fewer(us, 6); vs = fewer(vs, 3);
   const pos = [], idx = [];
   for (let j = 0; j <= vs; j++) for (let i = 0; i <= us; i++) pos.push(...f(i / us, j / vs));
   for (let j = 0; j < vs; j++) for (let i = 0; i < us; i++) { const a = j * (us + 1) + i, b = a + 1, c = a + us + 1; idx.push(a, c, b, b, c, c + 1); }
@@ -93,6 +100,7 @@ export function drape({ top, bot, len, gap = 0, pleats = 9, amp = 0.02, flat = 0
 const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 /** A lock of hair or ribbon: smooth curve through pts, widest near `fat`, pointed tip. width/thin in metres. */
 export function lock(pts, width, { thin = 0.35, seg = 12, radial = 6, fat = 0.35, out = [0, 0, 1], root = 0.55, tip = 0.02 } = {}) {
+  seg = fewer(seg, 5); radial = detail > 1.8 ? min(radial, 4) : radial;
   const n = pts.length, P = [], O = new THREE.Vector3(...out), T = new THREE.Vector3(), A = new THREE.Vector3(), N = new THREE.Vector3(), pos = [], idx = [];
   for (let i = 0; i <= seg; i++) { const f = (i / seg) * (n - 1), j = min(n - 2, Math.floor(f)), t = f - j, g = (q) => pts[clamp(q, 0, n - 1)]; P.push([0, 1, 2].map((c) => cr(g(j - 1)[c], g(j)[c], g(j + 1)[c], g(j + 2)[c], t))); }
   for (let i = 0; i <= seg; i++) {

@@ -1,12 +1,23 @@
 // Characters. Contract: createHero() and createEnemy(modelId, color, scale).
 import * as THREE from 'three';
-import { MAT, SHARED } from './toon.js';
+import { SHARED, blend } from './toon.js';
 import { B, Humanoid } from './rig.js';
 import * as C from './costumes.js';
+import { BANDIT_DETAIL, DEMON_DETAIL, FIG, HERO_DETAIL, dress, faceMaterial, makeAt } from '../art/gamefigure.js';
+import { banditBody, demonBody, heroBody } from '../art/figures.js';
 import { Dragon, Quadruped, dragon, quadruped } from './creatures.js';
 
 const cache = new Map(); // geometry is shared by every character with the same model and colour
 const asset = (key, make) => { let a = cache.get(key); if (!a) cache.set(key, (a = make())); return a; };
+
+let low = false;
+/** Low quality gets lighter figures. Characters already standing keep theirs. */
+export function setModelQuality(quality) { low = quality === 'low'; }
+const newDemon = (color) => asset(`demon|${color}|${low}`, () => makeAt(DEMON_DETAIL[+low], () => demonBody(blend(color, '#4a2024', 0.5))).asset);
+const newBandit = (color) => asset(`bandit|${color}|${low}`, () => makeAt(BANDIT_DETAIL[+low], () => banditBody(color)));
+const addFace = (h, a) => { const face = new THREE.Mesh(a.face, faceMaterial(a.texture)); face.renderOrder = 2; h.bones[B.head].add(face); return face; };
+/** Sculpting takes a moment, so the game does it while the title shows instead of when the first one appears. */
+export const warmModels = (list) => { let wait = 600; for (const [id, color] of list) { const make = id === 'demon' ? newDemon : id === 'humanoid' && !isGreen(color) ? newBandit : null; if (make) setTimeout(() => make(color), (wait += 400)); } };
 
 const auraVS = `varying vec2 vUv; varying float vN; void main(){ vUv = uv; vec3 n = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.); vN = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix*mv; }`;
 const auraFS = `uniform vec3 uColor; uniform float uTime, uK; varying vec2 vUv; varying float vN;
@@ -21,9 +32,9 @@ void main(){
 }`;
 
 export function createHero() {
-  const a = asset('hero', C.hero);
-  const h = new Humanoid(a, { scale: 1, style: 'sword', stride: 1, blob: 0.55, flySword: true, wings: 0 });
-  const group = h.group;
+  const a = asset(`hero|${low}`, () => makeAt(HERO_DETAIL[+low], () => heroBody({ form: true })));
+  const h = new Humanoid(a.asset, { scale: 1, style: 'sword', stride: 1, blob: 0.55, flySword: true, wings: 0 });
+  const group = h.group, face = addFace(dress(h), a);
 
   const auraMat = new THREE.ShaderMaterial({
     vertexShader: auraVS, fragmentShader: auraFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -50,11 +61,11 @@ export function createHero() {
       for (let i = 0; i < n; i++) rings.setColorAt(i, tint.set(list[i]));
       rings.instanceColor.needsUpdate = true;
     },
-    setDemonForm(on) { demon = !!on; h.normalMat = demon ? MAT.demonForm : MAT.body; },
+    setDemonForm(on) { demon = !!on; h.normalMat = demon ? FIG.form : FIG.body; },
     update(dt, state) {
       t += dt;
       h.o.wings = demonK > 0.02 ? 0.75 : 0;
-      h.update(dt, state);
+      h.update(dt, state); face.material.emissive.setHex(state.hurt > 0.5 ? 0xbf4438 : 0);
       demonK += ((demon ? 1 : 0) - demonK) * (1 - Math.exp(-dt * 7));
       const k = Math.max(0.0001, demonK);
       h.bones[B.form].scale.setScalar(k); h.bones[B.wL1].scale.setScalar(k); h.bones[B.wR1].scale.setScalar(k);
@@ -95,8 +106,10 @@ export function createEnemy(modelId, color = '#888888', scale = 1) {
     return { group: c.group, height: 4.2 * scale, radius: 1.5 * scale, update: (dt, s) => c.update(dt, s) };
   }
   // 'humanoid' covers bandits and elf warriors: green clothing gets the elf build
-  const [make, opts, height, radius] = HUMANOIDS[modelId === 'humanoid' || !HUMANOIDS[modelId] ? (isGreen(color) ? 'elf' : 'bandit') : modelId];
-  const h = new Humanoid(asset(key, () => make(color)), { ...opts, scale });
+  const kind = modelId === 'humanoid' || !HUMANOIDS[modelId] ? (isGreen(color) ? 'elf' : 'bandit') : modelId, [make, opts, height, radius] = HUMANOIDS[kind];
+  const human = kind === 'bandit' ? newBandit(color) : null, h = new Humanoid(human ? human.asset : kind === 'demon' ? newDemon(color) : asset(key, () => make(color)), { ...opts, scale });
+  if (human || kind === 'demon') dress(h); const face = human && addFace(h, human);
+  if (face) return { group: h.group, height: height * scale, radius: radius * scale, update: (dt, s) => { h.update(dt, s); face.material.emissive.setHex(s.hurt > 0.5 ? 0xbf4438 : 0); } };
   return { group: h.group, height: height * scale, radius: radius * scale, update: (dt, s) => h.update(dt, s) };
 }
 

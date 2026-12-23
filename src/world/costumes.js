@@ -129,7 +129,7 @@ function cape(b, P, color, o = {}) { // scarf or cape hanging from the shoulders
     b.add(strand(pts, 6), color, { bone: B.cape1, skin: sk, glow: o.glow || 0 });
   }
 }
-function wingBat(b, P, skin, bone1) {
+export function wingBat(b, P, skin, bone1) {
   for (const s of [1, -1]) {
     const w1 = s > 0 ? B.wL1 : B.wR1, w2 = s > 0 ? B.wL2 : B.wR2, L = P.wing || 0.7;
     b.add(strand([[0, 0, 0, 0.045], [s * L * 0.5, 0.2, 0, 0.034], [s * L, 0.0, 0, 0.034]], 5, [0, 0, 1]), bone1, { bone: w1 });
@@ -153,7 +153,7 @@ function wingFeather(b, P, color, tip) {
     for (let i = 0; i < 8; i++) feather(w2, 0.02 + (i / 7) * 0.55, 0.12, 1.02 + Math.sin(i * 0.5) * 0.16, 0.36 + i * 0.14, i);
   }
 }
-function horns(b, bone, color, k = 1, y = HY + 0.09, tip = '#f7d9b0') {
+export function horns(b, bone, color, k = 1, y = HY + 0.09, tip = '#f7d9b0') {
   for (const s of [1, -1]) b.add(strand([[s * 0.06, y, 0.03, 0.036 * k], [s * 0.15 * k, y + 0.09 * k, 0.0, 0.032 * k], [s * 0.2 * k, y + 0.22 * k, -0.02, 0.022 * k], [s * 0.15 * k, y + 0.36 * k, 0.04, 0.003]], 6), color, { bone, tint: (x, yy) => (yy > y + 0.24 * k ? tip : color) });
 }
 

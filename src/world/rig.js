@@ -123,7 +123,7 @@ export class Humanoid {
     this.t = Math.random() * 10; this.phase = Math.random() * 6; this.cur = new Float32Array(COUNT * 3); this.tgt = new Float32Array(COUNT * 3);
     this.k = new Float32Array(K); this.fly = 0; this.med = 0; this.hang = 0; this.hangV = 0; this.sway = 0; this.swayV = 0;
     this.lastYaw = 0; this.lastY = 0; this.rootZ = 0; this.air = 0; this.hipY = P.hip; this.first = true;
-    this.normalMat = MAT.body;
+    this.normalMat = MAT.body; this.flashMat = MAT.flash;
     this.bones[B.fly].scale.setScalar(0.0001); this.bones[B.form].scale.setScalar(0.0001);
   }
   set(i, x, y, z) { const t = this.tgt; i *= 3; t[i] = x; t[i + 1] = y; t[i + 2] = z; }
@@ -259,6 +259,8 @@ export class Humanoid {
       b.set(cur[j], cur[j + 1], cur[j + 2]);
     }
 
+    if (o.flySword) { const c = 1 - 0.42 * med; for (const i of [B.skF, B.skB, B.skL, B.skR]) bones[i].scale.set(1, c, 1); } // long robes gather when sitting
+
     // plant the lower foot on the ground
     const L = this.reach(B.thighL, B.shinL), R = this.reach(B.thighR, B.shinR);
     let hip = Math.max(L, R) + P.foot + 0.03;
@@ -277,7 +279,7 @@ export class Humanoid {
     const inHand = attacking ? 1 : 1 - smooth(0.2, 0.7, Math.max(o.flySword ? fly : 0, med));
     bones[B.weapon].scale.setScalar(Math.max(0.0001, inHand));
     bones[B.fly].scale.setScalar(Math.max(0.0001, o.flySword ? smooth(0.1, 0.8, fly) * (dead ? 0 : 1) : 0));
-    this.body.material = hurt > 0.5 ? MAT.flash : this.normalMat;
+    this.body.material = hurt > 0.5 ? this.flashMat : this.normalMat;
     this.blob.visible = s.grounded !== false && !s.flying;
     if (o.vanish) this.inner.scale.setScalar(o.scale * Math.max(0.001, 1 - smooth(0.82, 1, dead)));
   }

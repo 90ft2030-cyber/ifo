@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWorld } from '../world/world.js';
+import { setModelQuality, warmModels } from '../world/models.js';
 import { ENEMIES, QUESTS, STAGES, BOSSES, LANDMARKS } from '../data/lore.js';
 import { stageForQi } from './rules.js';
 import { freshSave, loadSave, storeSave, loadSettings, storeSettings } from './save.js';
@@ -52,6 +53,7 @@ export class Game {
   #buildWorld() {
     this.scene = new THREE.Scene(); const high = this.settings.quality === 'high';
     this.renderer.shadowMap.enabled = high; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    setModelQuality(this.settings.quality); warmModels([...Object.values(ENEMIES), ...Object.values(BOSSES)].map((d) => [d.model, d.color]));
     this.world = createWorld(this.scene, { quality: this.settings.quality }); this.solids = new Solids(this.world); this.scene.add(this.root);
   }
   /** Put the saved state into the running world. */
