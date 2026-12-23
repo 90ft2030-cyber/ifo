@@ -1,0 +1,199 @@
+import { Vector3 } from 'three';
+import { STAGES, POWERS, POWER_ORDER, QUESTS, NEXT_WORLDS, ELDER_TIME, LANDMARKS, PLANET, CONTINENTS, FLIGHT_STAGE, REGIONS } from '../data/lore.js';
+import { talentRank, xpProgress, ringTotal, rankLetter } from './rules.js';
+import { ICON } from './icons.js';
+import './hud.css';
+
+const V = new Vector3();
+const num = (n) => Math.round(n).toLocaleString('en-US');
+/** el('div.cls', {props}, ...children). Text always goes in as text nodes. */
+function el(tag, props = {}, ...kids) {
+  const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
+  for (const [k, v] of Object.entries(props)) { if (k === 'icon') e.innerHTML = ICON[v]; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
+  e.append(...kids.filter((k) => k !== null && k !== undefined)); return e;
+}
+const ltr = (t) => el('bdi.n', { dir: 'ltr' }, t);
+const HINTS = {
+  move: { key: 'WASD للحركة، Shift للجري، والماوس للكاميرا', touch: 'حرّك من يسار الشاشة، ولف الكاميرا من يمينها' },
+  jump: { key: 'Space للقفز، ومرتين لفن الخفة', touch: 'زر القفز، ومرتين لفن الخفة' },
+  interact: { key: 'اتبع العلامة، وكلّم الشيخ بزر E', touch: 'اتبع العلامة، وكلّم الشيخ بزر الكلام' },
+  attack: { key: 'J أو كليك يسار: ثلاث ضربات بالسيف', touch: 'زر السيف: ثلاث ضربات متتالية' },
+  meditate: { key: 'اضغط Q باستمرار عشان تتأمل وتجمع تشي', touch: 'اضغط زر اللوتس باستمرار عشان تتأمل' },
+  power: { key: 'رقم 1 يجمّد الزمن حولك', touch: 'زر الساعة يجمّد الزمن حولك' },
+  fly: { key: 'زر F للطيران على السيف، Space للصعود، C للنزول', touch: 'زر السيف الطائر. القفز يرفعك والسهم ينزلك' },
+};
+const HINT_ORDER = ['move', 'jump', 'interact', 'attack', 'meditate', 'power'];
+
+export class Hud {
+  constructor(g) {
+    this.g = g; this.root = document.getElementById('ui'); this.root.replaceChildren(); this.cache = new Map(); this.marks = []; this.labels = new Map(); this.toasts = []; this.hintId = null; this.hintT = 0; this.seen = new Set(); this.bossFoe = null; this.mapT = 0;
+    this.#build();
+  }
+  text(node, t) { if (this.cache.get(node) !== t) { this.cache.set(node, t); node.textContent = t; } }
+  style(node, k, v) { const id = node.__s ||= {}; if (id[k] !== v) { id[k] = v; k.startsWith('--') ? node.style.setProperty(k, v) : node.style[k] = v; } }
+  cls(node, c, on) { const id = node.__c ||= {}; if (id[c] !== !!on) { id[c] = !!on; node.classList.toggle(c, !!on); } }
+
+  #build() {
+    const bar = (c, label) => { const fill = el('i'), val = ltr(''), e = el(`div.bar.${c}`, { role: 'meter', 'aria-label': label }, fill, el('span', {}, label), val); return { e, fill, val }; };
+    this.hp = bar('hp', 'الدم'); this.mana = bar('mana', 'المانا'); this.qi = bar('qi', 'التشي');
+    this.rankEl = el('b.rank', { dir: 'ltr' }); this.stageEl = el('strong'); this.talentEl = el('small'); this.ringEl = el('small');
+    this.status = el('section.status', { 'aria-label': 'نافذة الحالة' }, el('header', {}, this.rankEl, el('div', {}, this.stageEl, el('p', {}, this.talentEl, this.ringEl))), this.hp.e, this.mana.e, this.qi.e);
+
+    this.mini = el('canvas.mini', { width: 176, height: 176 }); this.place = el('div.place');
+    const btn = (icon, label, action) => { const b = el('button.tool', { type: 'button', icon, title: label, 'aria-label': label }); b.addEventListener('click', () => { this.g.audio.play('ui'); action(); }); return b; };
+    this.corner = el('section.corner', {}, el('div.disc', {}, this.mini), el('div.tools', {}, btn('pause', 'إيقاف', () => this.g.togglePause()), btn('map', 'الخريطة', () => this.g.toggleMap())), this.place);
+
+    this.qTitle = el('strong'); this.qText = el('p'); this.qArrow = el('i.arrow', { icon: 'arrow' }); this.qDist = ltr('');
+    this.quest = el('section.quest', { 'aria-label': 'المهمة' }, el('div.go', {}, this.qArrow, this.qDist), el('div', {}, this.qTitle, this.qText));
+
+    this.bossName = el('strong'); this.bossRank = el('b', { dir: 'ltr' }); this.bossFill = el('i'); this.bossLag = el('i.lag');
+    this.bossEl = el('section.boss', {}, el('div', {}, this.bossRank, this.bossName), el('div.track', {}, this.bossLag, this.bossFill, el('u')));
+
+    this.slots = POWER_ORDER.map((id, i) => {
+      const d = POWERS[id], cd = el('span.cd', { dir: 'ltr' }), veil = el('em'), b = el('button.slot', { type: 'button', title: `${d.skill}: ${d.desc}`, 'aria-label': `${d.name}: ${d.skill}` }, el('span.ic', { icon: id }), veil, cd, el('kbd', { dir: 'ltr' }, String(i + 1)), el('span.nm', {}, d.name));
+      b.style.setProperty('--c', d.color); return { id, b, cd, veil };
+    });
+    this.powerRow = el('nav.powers', { 'aria-label': 'القوى' }, ...this.slots.map((s) => s.b));
+
+    this.stick = el('div.stick', {}, el('i')); this.btn = {};
+    const tb = (id, icon, label) => (this.btn[id] = el(`button.tb.${id}`, { type: 'button', 'aria-label': label }, el('span', { icon }), el('small', {}, label)));
+    this.touch = el('div.touch', {}, this.stick, tb('attack', 'attack', 'ضرب'), tb('jump', 'jump', 'قفز'), tb('fly', 'run', 'جري'), tb('med', 'meditate', 'تأمل'), tb('talk', 'talk', 'كلام'));
+
+    this.prompt = el('div.prompt', {}, el('kbd', { dir: 'ltr' }, 'E'), el('span', {}, 'كلّم')); this.marker = el('div.marker', {}, el('i'), ltr('')); this.labelBox = el('div.labels'); this.nums = el('div.nums');
+    for (let i = 0; i < 26; i++) { const n = el('span', { dir: 'rtl' }); this.nums.append(n); this.marks.push(n); } this.nextNum = 0;
+    this.toastBox = el('div.toasts', { role: 'status' }); this.hintBox = el('div.hint'); this.bannerEl = el('div.banner', { role: 'status' }); this.flashEl = el('div.flash'); this.fallen = el('div.fallen', {}, el('b', {}, 'سقطت'), el('p', {}, 'التشي حقك محفوظ. ترجع لأقرب مكان زرته…'));
+    this.hud = el('div.hud', {}, this.labelBox, this.marker, this.nums, this.status, this.corner, this.quest, this.bossEl, this.powerRow, this.touch, this.prompt, this.hintBox, this.toastBox);
+    this.speaker = el('strong'); this.line = el('p'); this.dialog = el('section.dialog', { role: 'dialog' }, this.speaker, this.line, el('span.more', {}, 'اضغط للمتابعة')); this.dialog.addEventListener('click', () => this.g.nextLine());
+    this.screen = el('div.screen'); this.root.append(this.flashEl, this.hud, this.fallen, this.bannerEl, this.dialog, this.screen);
+    this.show(false);
+  }
+  bind(input) {
+    this.slots.forEach((s, i) => input.bindButton(s.b, `p${i}`));
+    input.bindButton(this.btn.attack, 'attack'); input.bindButton(this.btn.jump, 'jump'); input.bindButton(this.btn.talk, 'interact');
+    input.bindButton(this.btn.med, () => (this.g.player.flying ? 'descend' : 'meditate'));
+    input.bindButton(this.btn.fly, () => { if (this.g.save.stage >= FLIGHT_STAGE) return 'fly'; input.runLock = !input.runLock; return null; });
+    const knob = this.stick.firstChild;
+    input.onStick = (s) => { const on = s.id !== null; this.stick.classList.toggle('on', on); knob.style.transform = `translate(${s.x * 40}px,${s.y * 40}px)`; if (on) { this.stick.style.left = `${s.ox - 56}px`; this.stick.style.top = `${s.oy - 56}px`; this.stick.style.bottom = 'auto'; } else this.stick.removeAttribute('style'); };
+  }
+  setTouch(on) { document.documentElement.classList.toggle('is-touch', on); }
+  show(on) { this.hud.hidden = !on; }
+
+  // ---- floating text and messages
+  number(p, value, kind, lift = 0) {
+    V.set(p.x, p.y + lift, p.z).project(this.g.cam.cam); if (V.z > 1 || Math.abs(V.x) > 1.1) return;
+    const n = this.marks[this.nextNum]; this.nextNum = (this.nextNum + 1) % this.marks.length;
+    n.className = ''; n.textContent = typeof value === 'number' ? num(value) : value; n.style.left = `${(V.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 46}px`; n.style.top = `${(-V.y * 0.5 + 0.5) * innerHeight - Math.random() * 18}px`; void n.offsetWidth; n.className = `go ${kind}`;
+  }
+  flash() { this.flashEl.classList.remove('go'); void this.flashEl.offsetWidth; this.flashEl.classList.add('go'); }
+  toast(msg, kind = '', color = '') {
+    const last = this.toastBox.lastChild; if (last && last.textContent === msg) return;
+    const t = el(`p.${kind || 'plain'}`, {}, msg); if (color) t.style.setProperty('--c', color); this.toastBox.append(t); if (kind === 'deny') this.toastBox.querySelectorAll('.deny').forEach((o) => o !== t && o.remove()); while (this.toastBox.children.length > (innerHeight < 500 ? 1 : 3)) this.toastBox.firstChild.remove(); setTimeout(() => t.remove(), 3800);
+  }
+  /** Banners queue so a boss victory and the breakthrough it causes are both read. */
+  banner(small, big, color) { const now = performance.now(), at = Math.max(now, this.bannerFree || 0); this.bannerFree = at + 3300; if (at > now + 20) setTimeout(() => this.#banner(small, big, color), at - now); else this.#banner(small, big, color); }
+  #banner(small, big, color) { const b = this.bannerEl; b.classList.remove('go'); b.style.setProperty('--c', color); b.replaceChildren(el('small', {}, small), el('strong', {}, big)); void b.offsetWidth; b.classList.add('go'); }
+  powerCard(id) { const d = POWERS[id], i = POWER_ORDER.indexOf(id) + 1; this.toast(`${d.skill}: ${d.desc}${this.g.input.touchMode ? '' : ` (زر ${i})`}`, 'gold', d.color); }
+  cast(id) { const s = this.slots.find((q) => q.id === id).b; s.classList.remove('cast'); void s.offsetWidth; s.classList.add('cast'); }
+  boss(f) { this.bossFoe = f; this.cls(this.bossEl, 'on', !!f); if (f) { this.text(this.bossName, f.name); this.text(this.bossRank, f.rank); this.bossEl.style.setProperty('--c', f.color); } }
+
+  // ---- onboarding
+  did(id) { if (this.seen.has(id)) return; this.seen.add(id); if (this.hintId === id) { this.hintId = null; this.hintT = -1.2; this.cls(this.hintBox, 'on', false); } if (HINT_ORDER.every((h) => this.seen.has(h))) this.g.save.hints = 1; }
+  hint(id, force) { if (!force && this.seen.has(id)) return; this.hintId = id; this.hintT = 0; this.text(this.hintBox, HINTS[id][this.g.input.touchMode ? 'touch' : 'key']); this.cls(this.hintBox, 'on', true); }
+  #hints(dt) {
+    this.cls(this.hintBox, 'away', this.g.bosses.engaged || this.g.player.dead); if (this.g.bosses.engaged) return;
+    this.hintT += dt; if (this.hintId) { if (this.hintT > (this.hintId === 'interact' ? 22 : 12)) this.did(this.hintId); return; }
+    if (this.g.save.hints || this.hintT < 0.8) return; const next = HINT_ORDER.find((h) => !this.seen.has(h)); if (next) this.hint(next);
+  }
+
+  // ---- per frame
+  update(dt) {
+    const { player: pl, save, world, quests, cam, input, powers, combat, bosses } = this.g, pct = (a, b) => `scaleX(${Math.max(0, Math.min(1, a / b)).toFixed(3)})`;
+    this.style(this.hp.fill, 'transform', pct(pl.hp, pl.maxHp)); this.text(this.hp.val, `${num(pl.hp)} / ${num(pl.maxHp)}`); this.cls(this.hp.e, 'low', pl.hp < pl.maxHp * 0.3);
+    this.style(this.mana.fill, 'transform', pct(pl.mana, pl.maxMana)); this.text(this.mana.val, `${num(pl.mana)} / ${num(pl.maxMana)}`);
+    const x = xpProgress(save.qi); this.style(this.qi.fill, 'transform', pct(x, 1)); this.text(this.qi.val, save.stage >= STAGES.length - 1 ? 'MAX' : `${num(save.qi)} / ${num(STAGES[save.stage + 1].need)}`);
+    this.text(this.stageEl, STAGES[save.stage].name); this.text(this.rankEl, rankLetter(save.stage)); const tr = talentRank(save.talent); this.text(this.talentEl, `الموهبة ${tr.name}`); const rt = ringTotal(save.rings); this.text(this.ringEl, rt ? `الخواتم ${rt}` : '');
+
+    const land = world.continentAt(pl.pos.x, pl.pos.z), near = LANDMARKS.find((l) => Math.hypot(world.landmarks[l.id].position.x - pl.pos.x, world.landmarks[l.id].position.z - pl.pos.z) < l.radius + 8);
+    this.text(this.place, near ? near.name : land === 'wasteland' ? REGIONS[world.regionAt(pl.pos.x, pl.pos.z)] || CONTINENTS[0].name : land ? CONTINENTS.find((c) => c.id === land).name : 'فوق البحر');
+
+    const q = quests.current, goal = quests.place(); this.cls(this.quest, 'off', !q); this.cls(this.quest, 'still', !goal); this.style(this.marker, 'display', goal && this.g.mode === 'play' ? '' : 'none');
+    if (q) { this.text(this.qTitle, q.title); this.text(this.qText, q.text); }
+    if (goal) {
+      const p = goal.position, dx = p.x - pl.pos.x, dz = p.z - pl.pos.z, d = Math.hypot(dx, dz), rel = Math.atan2(dx, dz) - cam.yaw; this.text(this.qDist, `${num(d)} m`); this.style(this.qArrow, 'transform', `rotate(${(-rel * 180 / Math.PI).toFixed(0)}deg)`);
+      V.set(p.x, p.y + 6, p.z).applyMatrix4(cam.cam.matrixWorldInverse); const behind = V.z > -0.5; V.applyMatrix4(cam.cam.projectionMatrix); let sx = V.x, sy = V.y; if (behind) { sx = Math.sin(rel) > 0 ? -0.92 : 0.92; sy = 0; }
+      const w = innerWidth, h = innerHeight, touch = document.documentElement.classList.contains('is-touch'), mx = 34, top = h < 500 ? 70 : 130, bot = touch ? (h < 500 ? 150 : 300) : 130;
+      const px = Math.max(mx, Math.min(w - mx, (sx * 0.5 + 0.5) * w)); let py = Math.max(top, Math.min(h - bot, (-sy * 0.5 + 0.5) * h)); if (w < 700) py = Math.max(py, bosses.engaged ? 285 : 215); else if (px < 200 || px > w - 310) py = Math.max(py, h < 500 ? 165 : 240); this.style(this.marker, 'transform', `translate(${px.toFixed(0)}px,${py.toFixed(0)}px)`); this.text(this.marker.lastChild, `${num(d)} m`); this.cls(this.marker, 'near', d < 14 || (bosses.engaged && d < 70));
+    }
+
+    for (const s of this.slots) {
+      const own = powers.owned(s.id), cd = Math.max(0, powers.cd[s.id] || 0), d = POWERS[s.id]; this.cls(s.b, 'locked', !own); this.cls(s.b, 'dry', own && pl.mana < d.mana * pl.maxMana); this.cls(s.b, 'cooling', cd > 0);
+      this.style(s.veil, 'transform', `scaleY(${(cd / d.cooldown).toFixed(2)})`); this.text(s.cd, cd > 0 ? String(Math.ceil(cd)) : '');
+    }
+    const npc = quests.npc(); this.cls(this.prompt, 'on', npc && this.g.mode === 'play'); this.cls(this.btn.talk, 'on2', !!npc);
+    if (npc) { V.set(npc.p.x, npc.p.y + 2.5, npc.p.z).project(cam.cam); this.style(this.prompt, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${Math.max(60, (-V.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%,-100%)`); }
+    const canFly = save.stage >= FLIGHT_STAGE, fb = this.btn.fly; if (fb.__m !== canFly) { fb.__m = canFly; fb.firstChild.innerHTML = ICON[canFly ? 'fly' : 'run']; fb.lastChild.textContent = canFly ? 'طيران' : 'جري'; } this.cls(fb, 'lit', canFly ? pl.flying : input.runLock);
+    const mb = this.btn.med; if (mb.__m !== pl.flying) { mb.__m = pl.flying; mb.firstChild.innerHTML = ICON[pl.flying ? 'down' : 'meditate']; mb.lastChild.textContent = pl.flying ? 'نزول' : 'تأمل'; }
+
+    if (this.bossFoe) { const k = this.bossFoe.hp / this.bossFoe.maxHp; this.style(this.bossFill, 'transform', pct(k, 1)); this.style(this.bossLag, 'transform', pct(k, 1)); }
+    this.#labels(combat); this.#hints(dt); this.cls(this.fallen, 'on', pl.dead);
+    if (input.move().len > 0.3 && this.hintT > 1.5) this.did('move'); if (!pl.grounded && pl.vel.y > 3) this.did('jump');
+    if ((this.mapT -= dt) <= 0) { this.mapT = 0.1; this.#minimap(); }
+  }
+  #labels() {
+    const { enemies, player: pl, cam } = this.g, shown = enemies.live.map((f) => ({ f, d: f.pos.distanceTo(pl.pos) })).filter((o) => o.d < 30).sort((a, b) => a.d - b.d).slice(0, 6), keep = new Set();
+    for (const { f, d } of shown) {
+      V.set(f.pos.x, f.pos.y + f.height + 0.45, f.pos.z).project(cam.cam); if (V.z > 1 || Math.abs(V.x) > 1 || Math.abs(V.y) > 0.98) continue; keep.add(f);
+      let l = this.labels.get(f); if (!l) { const fill = el('i'); l = el('div.foe', {}, el('span', {}, el('b', { dir: 'ltr' }, f.rank), f.name), el('div', {}, fill)); l.fill = fill; this.labels.set(f, l); this.labelBox.append(l); }
+      this.style(l, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-V.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`); this.style(l, 'opacity', d > 20 && !f.shown ? '0.65' : '1'); this.style(l.fill, 'transform', `scaleX(${(f.hp / f.maxHp).toFixed(3)})`); this.cls(l, 'warn', f.state === 'wind');
+    }
+    for (const [f, l] of this.labels) if (!keep.has(f)) { l.remove(); this.labels.delete(f); }
+  }
+
+  // ---- maps
+  bakeMap() {
+    const bake = (size) => { const c = document.createElement('canvas'); c.width = c.height = size; this.g.world.drawMap(c.getContext('2d'), size); return c; };
+    this.baked = bake(1024);
+    // The minimap crops a small window, where place names would only show as cut letters: bake it without text.
+    const P = CanvasRenderingContext2D.prototype, { fillText, strokeText } = P;
+    try { P.fillText = P.strokeText = () => {}; this.plain = bake(1000); } finally { P.fillText = fillText; P.strokeText = strokeText; }
+  }
+  #dot(c, x, y, r, fill, line = '#120d18') { c.beginPath(); c.arc(x, y, r, 0, 6.3); c.fillStyle = fill; c.fill(); c.lineWidth = r * 0.45; c.strokeStyle = line; c.stroke(); }
+  #hero(c, x, y, s) { c.save(); c.translate(x, y); c.rotate(Math.PI - this.g.player.yaw); c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.7, s * 0.8); c.lineTo(0, s * 0.35); c.lineTo(-s * 0.7, s * 0.8); c.closePath(); c.fillStyle = '#fff'; c.strokeStyle = '#120d18'; c.lineWidth = s * 0.3; c.stroke(); c.fill(); c.restore(); }
+  #minimap() {
+    if (!this.baked) return; const { player: pl, enemies, quests, bosses } = this.g, c = this.mini.getContext('2d'), S = this.mini.width, view = 340, k = 0.5, z = S / view, R = S / 2; c.fillStyle = '#17324a'; c.fillRect(0, 0, S, S);
+    c.imageSmoothingQuality = 'high'; c.drawImage(this.plain, (pl.pos.x - view / 2 + 1000) * k, (pl.pos.z - view / 2 + 1000) * k, view * k, view * k, 0, 0, S, S);
+    for (const l of LANDMARKS) { const p = this.g.world.landmarks[l.id].position, x = R + (p.x - pl.pos.x) * z, y = R + (p.z - pl.pos.z) * z; if (Math.hypot(x - R, y - R) < R) this.#dot(c, x, y, 5.5, l.power ? POWERS[l.power].color : '#fff'); }
+    for (const e of enemies.live) this.#dot(c, R + (e.pos.x - pl.pos.x) * z, R + (e.pos.z - pl.pos.z) * z, 3.4, '#ff4a3d'); if (bosses.current?.alive) this.#dot(c, R + (bosses.current.pos.x - pl.pos.x) * z, R + (bosses.current.pos.z - pl.pos.z) * z, 7, '#ff2a2a');
+    const g = quests.place(); if (g) { let x = (g.position.x - pl.pos.x) * z, y = (g.position.z - pl.pos.z) * z; const l = Math.hypot(x, y), m = R - 14; if (l > m) { x *= m / l; y *= m / l; } this.#dot(c, R + x, R + y, 8, '#ffc83d'); }
+    this.#hero(c, R, R, 12);
+  }
+  mapScreen() {
+    const size = 1024, c = el('canvas', { width: size, height: size }), x = c.getContext('2d'), k = size / 2000, { player: pl, world, quests, save } = this.g; if (this.baked) x.drawImage(this.baked, 0, 0);
+    const goal = quests.place(); const fs = Math.max(20, Math.round(11.5 * size / Math.min(innerWidth - 32, innerHeight - (innerHeight < 500 ? 40 : 190)))); x.font = `600 ${fs}px system-ui, "Noto Sans Arabic", Tahoma, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl';
+    for (const l of LANDMARKS) { const p = world.landmarks[l.id].position, a = (p.x + 1000) * k, b = (p.z + 1000) * k, on = goal?.id === l.id; if (on) this.#dot(x, a, b, 17, '#ffc83d'); this.#dot(x, a, b, 9, l.power ? POWERS[l.power].color : '#fff'); if (!on) continue; const t = l.name.split(':').pop().trim(), half = x.measureText(t).width / 2 + 14, chord = Math.max(0, Math.sqrt(Math.max(0, 512 ** 2 - (b + fs + 16 - 512) ** 2)) - half), side = Math.max(512 - chord, Math.min(512 + chord, a)); x.lineWidth = 6; x.strokeStyle = '#120d18'; x.strokeText(t, side, b + fs + 16); x.fillStyle = '#ffd86b'; x.fillText(t, side, b + fs + 16); }
+    this.#hero(x, (pl.pos.x + 1000) * k, (pl.pos.z + 1000) * k, 20);
+    this.open(el('div.mapbox', {}, el('h2', {}, PLANET.name), c, el('p', {}, quests.current ? `هدفك: ${quests.current.title}` : 'خلّصت القصة. تجول براحتك'), el('ul.legend', {}, ...LANDMARKS.map((l) => { const li = el('li', {}, l.name.split(':').pop().trim()); li.style.setProperty('--c', l.power ? POWERS[l.power].color : '#fff'); return li; })), this.button('رجوع للعب', () => this.g.toggleMap(), 'main')), 'map');
+  }
+
+  // ---- full screens
+  open(node, kind) { this.screen.className = `screen on ${kind}`; this.screen.replaceChildren(node); }
+  close() { this.screen.className = 'screen'; this.screen.replaceChildren(); }
+  button(label, fn, cls = '') { const b = el(`button.act${cls ? `.${cls}` : ''}`, { type: 'button' }, label); b.addEventListener('click', () => { this.g.audio.start(); this.g.audio.play('ui'); fn(); }); return b; }
+  title(save) {
+    const acts = el('div.acts'), start = (fresh) => this.g.begin(fresh);
+    const first = () => acts.replaceChildren(...(save ? [this.button('كمّل', () => start(false), 'main'), this.button('بداية جديدة', ask)] : [this.button('بداية جديدة', () => start(true), 'main')]));
+    const ask = () => acts.replaceChildren(el('p', {}, 'رحلتك القديمة بتنمسح. متأكد؟'), this.button('إيه، ابدأ من جديد', () => start(true), 'danger'), this.button('لا، ارجع', first)); first();
+    this.open(el('div.titlebox', {}, el('h1', {}, 'عالم الدمار'), el('p.sub', {}, 'سيف، تشي، وستة قبور لحكام ماتوا في الحرب'), acts, save ? el('p.saved', {}, STAGES[save.stage].name, ' · ', QUESTS[save.quest]?.title || 'تجوال حر') : null), 'title');
+  }
+  pause() {
+    const { settings: s, input } = this.g, box = el('div.panel'), row = (l, c) => el('label.row', {}, el('span', {}, l), c), seg = (opts, val, fn) => { const w = el('div.seg', { role: 'group' }); for (const [v, l] of opts) { const b = el('button', { type: 'button', 'aria-pressed': String(v === val) }, l); b.addEventListener('click', () => { for (const c of w.children) c.setAttribute('aria-pressed', String(c === b)); fn(v); this.g.audio.play('ui'); }); w.append(b); } return w; };
+    const range = (v, min, max, label, fn) => { const r = el('input', { type: 'range', min, max, step: 0.05, 'aria-label': label }); r.value = v; r.addEventListener('input', () => fn(Number(r.value))); return r; };
+    const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('مسح التقدم', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والخواتم. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
+    const keys = [['WASD', 'حركة'], ['Shift', 'جري'], ['Space', 'قفز'], ['J', 'ضرب'], ['F', 'طيران'], ['C', 'نزول'], ['Q', 'تأمل'], ['E', 'كلام'], ['1-6', 'القوى'], ['M', 'الخريطة']];
+    box.append(el('h2', {}, 'وقفة'), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
+      input.touchMode ? '' : el('ul.keys', {}, ...keys.map(([k, l]) => el('li', {}, el('kbd', { dir: 'ltr' }, k), l))), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), reset); this.open(box, 'pause');
+  }
+  ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى، وسيف واحد'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. وراء البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }
+  dialogue(speaker, line, last) { this.dialog.classList.add('on'); this.text(this.speaker, speaker); this.text(this.line, line); this.text(this.dialog.lastChild, last ? 'تم' : 'اضغط للمتابعة'); this.line.classList.remove('in'); void this.line.offsetWidth; this.line.classList.add('in'); }
+  endDialogue() { this.dialog.classList.remove('on'); }
+}
