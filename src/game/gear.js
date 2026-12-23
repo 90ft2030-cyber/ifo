@@ -53,7 +53,7 @@ export class Gear {
     return { ...s, dur: s.dur * k.dur, mul: s.mul * k.mul * h.mul, reach: s.reach * k.reach, half: Math.min(3.2, s.half > 2 ? s.half : s.half * k.half), poise: s.poise * k.poise * (h.perk === 'guardbreak' ? 1.5 : 1), shot: s.blast ? 0 : k.shot || 0 };
   }
   rarity(id) { return weapon(id)?.rarity ?? 0; }
-  get crit() { return this.held.perk === 'crit' ? 0.14 : 0; }
+  get crit() { return (this.held.perk === 'crit' ? 0.14 : 0) + (this.g.fruit.luck > 0 ? 0.3 : 0); }
 
   /** After a weapon hit lands. */
   onHit(foe, dmg) {
@@ -81,7 +81,7 @@ export class Gear {
   /** A weapon of about this rarity that you do not have yet, or null. */
   roll(lo, hi) { const have = [...this.d.own, ...(this.d.grave?.own || [])], pool = WEAPONS.filter((w) => w.rarity >= lo && w.rarity <= hi && !have.includes(w.id)); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; }
   loot(foe) {
-    this.coins(coinsFor(foe.stage, !!foe.elite, foe.boss)); const id = foe.boss ? this.roll(3, 4) : foe.elite && Math.random() < 0.14 ? this.roll(0, 2) : null; if (id) this.give(id);
+    this.coins(coinsFor(foe.stage, !!foe.elite, foe.boss) * (this.g.fruit.luck > 0 ? 2 : 1)); if (foe.boss) this.g.fruit.find(); const id = foe.boss ? this.roll(3, 4) : foe.elite && Math.random() < 0.14 ? this.roll(0, 2) : null; if (id) this.give(id);
   }
 
   // ---- shop
@@ -128,7 +128,7 @@ export class Gear {
   }
   #open(c) {
     const { audio, fx, save, player: pl } = this.g; c.open = true; c.ray.visible = false; this.d.chests.push(c.i); V.set(c.x, c.y + 1, c.z); audio.play('pick'); fx.burst(V, c.rare ? '#c98bff' : '#ffd36b', 34, { speed: 7, up: 5, gravity: 9, size: 0.26, life: 0.9 }); fx.ring(V, '#fff3c0', 0.3, 3, 0.45);
-    this.coins((30 + save.stage * 14) * (c.rare ? 2.5 : 1)); pl.pills = Math.min(PILLS.max, pl.pills + 1); const id = c.rare ? this.roll(1, 3) : Math.random() < 0.45 ? this.roll(0, 2) : null; if (id) this.give(id); this.g.events.saw('chest'); this.g.persist();
+    this.coins((30 + save.stage * 14) * (c.rare ? 2.5 : 1)); pl.pills = Math.min(PILLS.max, pl.pills + 1); const id = c.rare ? this.roll(1, 3) : Math.random() < 0.45 ? this.roll(0, 2) : null; if (id) this.give(id); if (c.rare) this.g.fruit.find(); this.g.events.saw('chest'); this.g.persist();
   }
   /** Something to use within reach. */
   near(p) {

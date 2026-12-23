@@ -19,9 +19,9 @@ export const pillPrice = (stage) => 30 + stage * 8;
 export const elixirPrice = (stage) => 120 + stage * 90;
 export const coinsFor = (stage, elite, boss) => (boss ? 150 + stage * 70 : (4 + stage * 3) * (elite ? 3 : 1));
 
-export const freshGear = () => ({ kind: null, coins: 0, own: [], slots: [], cur: 0, chests: [], side: {}, done: [], gates: [], letters: [], trials: null, grave: null, elixirs: [0, 0] });
+export const freshGear = () => ({ kind: null, coins: 0, own: [], slots: [], cur: 0, chests: [], side: {}, done: [], gates: [], letters: [], trials: null, grave: null, elixirs: [0, 0], fruits: [], fruit: null });
 /** Rebuild a stored gear record field by field; anything unknown is dropped. */
-export function cleanGear(g, { weapons, sideQuests, gates, letters }) {
+export function cleanGear(g, { weapons, sideQuests, gates, letters, fruits = [] }) {
   const o = freshGear(); if (!g || typeof g !== 'object') return o;
   const int = (v, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(0, Math.floor(v))) : 0), pick = (v, list) => (Array.isArray(v) ? [...new Set(v.filter((id) => typeof id === 'string' && list.some((x) => x.id === id)))] : []);
   o.kind = Object.hasOwn(KINDS, String(g.kind)) ? g.kind : null; o.coins = int(g.coins, 1e9); o.own = pick(g.own, weapons);
@@ -30,6 +30,7 @@ export function cleanGear(g, { weapons, sideQuests, gates, letters }) {
   for (const q of sideQuests) { const n = int(g.side?.[q.id], 9999); if (n) o.side[q.id] = n; }
   o.done = pick(g.done, sideQuests); o.gates = pick(g.gates, gates); o.letters = pick(g.letters, letters);
   o.trials = Number.isFinite(g.trials) ? int(g.trials, 99) : null; o.elixirs = Array.isArray(g.elixirs) ? [int(g.elixirs[0], 99), int(g.elixirs[1], 99)] : [0, 0];
+  o.fruit = fruits.some((x) => x.id === g.fruit) ? g.fruit : null; o.fruits = o.fruit ? [] : pick(g.fruits, fruits);
   const v = g.grave; if (v && Number.isFinite(v.x) && Number.isFinite(v.z) && Math.hypot(v.x, v.z) <= 1000) o.grave = { x: v.x, z: v.z, coins: int(v.coins, 1e9), own: pick(v.own, weapons).filter((id) => !o.own.includes(id)) };
   return o;
 }

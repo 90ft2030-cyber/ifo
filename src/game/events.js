@@ -57,7 +57,7 @@ export class Events {
     const G = this.gate; if (!G) return; const { gear, hud, audio, fx, combat, enemies, progression, save } = this.g, { o } = G; this.gate = null; this.wall?.removeFromParent(); this.wall?.geometry.dispose(); this.wall?.material.dispose(); this.wall = null; o.wait = won ? 420 : 20;
     if (!won) { combat.clear(); enemies.clear(); hud.banner('انقفلت البوابة', why || 'خلص الوقت', '#ff5a5a'); audio.play('deny'); return; }
     const first = !this.d.gates.includes(o.d.id), s = gateStage(o.d); if (first) this.d.gates.push(o.d.id); V.set(o.x, o.y + 1, o.z); fx.pillar(V, '#5ce08a', 2.4, 60, 2.4); fx.burst(V, '#ffd36b', 60, { speed: 12, up: 6, gravity: 9, size: 0.34, life: 1.2 }); audio.play('quest');
-    hud.banner('أغلقت البوابة', o.d.name, '#5ce08a'); gear.coins((120 + s * 45) * (first ? 1 : 0.5)); progression.gainQi(stageSpan(save.stage) * (first ? 0.3 : 0.12)); if (first) { const id = gear.roll(s > 9 ? 3 : 2, s > 9 ? 4 : 3) || gear.roll(0, 4); if (id) gear.give(id); }
+    hud.banner('أغلقت البوابة', o.d.name, '#5ce08a'); gear.coins((120 + s * 45) * (first ? 1 : 0.5)); progression.gainQi(stageSpan(save.stage) * (first ? 0.3 : 0.12)); if (first) { const id = gear.roll(s > 9 ? 3 : 2, s > 9 ? 4 : 3) || gear.roll(0, 4); if (id) gear.give(id); this.g.fruit.find(); }
     this.saw('gate', o.d.id); this.g.persist(true);
   }
 

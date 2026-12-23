@@ -401,6 +401,9 @@ kbd { font: 700 11px/1 system-ui, sans-serif; background: var(--paper); color: v
 .is-touch .swapslot { display: none; }
 .tb.swap { border-color: var(--c, #fff); right: calc(24px + var(--sr)); bottom: calc(214px + var(--sb)); width: 42px; height: 42px; }
 .tb.swap small { display: none; }
+.fruitslot:not(.has), .tb.fruit:not(.has), .is-touch .fruitslot { display: none; }
+.fruitslot.dry .ic { opacity: .35; }
+.tb.fruit { border-color: var(--c, #fff); right: calc(146px + var(--sr)); bottom: calc(204px + var(--sb)); width: 46px; height: 46px; }
 .tools { grid-row: 1 / span 2; }
 .place { grid-column: 2; grid-row: 2; align-self: start; }
 .bag header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -423,4 +426,4 @@ kbd { font: 700 11px/1 system-ui, sans-serif; background: var(--paper); color: v
 .keys button { display: flex; gap: 8px; align-items: center; min-height: 32px; }
 .keys button.wait kbd { background: var(--gold); }
 @media (max-width: 700px) { .event { top: calc(206px + var(--st)); } }
-@media (max-height: 500px) { .event { top: calc(8px + var(--st)); } .tb.swap { right: calc(268px + var(--sr)); bottom: calc(138px + var(--sb)); } }
+@media (max-height: 500px) { .event { top: calc(8px + var(--st)); } .tb.swap { right: calc(268px + var(--sr)); bottom: calc(138px + var(--sb)); } .tb.fruit { right: calc(318px + var(--sr)); bottom: calc(136px + var(--sb)); } }

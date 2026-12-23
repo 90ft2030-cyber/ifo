@@ -1,5 +1,7 @@
 import { RARITY, KINDS, PERKS, SLOTS } from '../data/items.js';
 import { WEAPONS, LETTERS, SIDE_QUESTS } from '../data/content.js';
+import { FRUIT_STAGE, GROWTH, RIPE, fruit } from '../data/fruits.js';
+import { STAGES } from '../data/lore.js';
 import { el } from './hud.js';
 
 const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -10,7 +12,7 @@ export class Bag {
   open(tab) { if (tab) this.tab = tab; else if (this.tab === 'shop') this.tab = 'arms'; this.draw(); }
   draw() {
     const { hud, gear } = this.g, tabs = el('div.seg.tabs', { role: 'group' }), old = hud.screen.scrollTop;
-    for (const [id, name] of [['arms', 'الأسلحة'], ['shop', 'المتجر'], ['side', 'المهام'], ['notes', 'الرسايل']]) { const b = el('button', { type: 'button', 'aria-pressed': String(id === this.tab) }, name); b.addEventListener('click', () => { this.tab = id; this.g.audio.play('ui'); this.draw(); }); tabs.append(b); }
+    for (const [id, name] of [['arms', 'الأسلحة'], ['shop', 'المتجر'], ['side', 'المهام'], ['fruits', 'الفاكهة'], ['notes', 'الرسايل']]) { const b = el('button', { type: 'button', 'aria-pressed': String(id === this.tab) }, name); b.addEventListener('click', () => { this.tab = id; this.g.audio.play('ui'); this.draw(); }); tabs.append(b); }
     hud.open(el('div.panel.bag', {}, el('header', {}, el('h2', {}, 'الشنطة'), el('b.gold', {}, el('bdi', { dir: 'ltr' }, num(gear.d.coins)), ' ذهب')), tabs, el('div.list', {}, ...this[this.tab]()), hud.button('رجوع للعب', () => this.g.toggleBag(), 'main')), 'pause'); hud.screen.scrollTop = old;
   }
   row(name, sub, color, act, extra = '') { const r = el(`div.item${extra}`, {}, el('div', {}, el('strong', {}, name), el('small', {}, sub)), act || ''); if (color) r.style.setProperty('--c', color); return r; }
@@ -33,6 +35,12 @@ export class Bag {
   side() {
     const { events, gear } = this.g, d = gear.d, open = events.active;
     return [...open.map((q) => this.row(q.title, `${q.text} (${d.side[q.id] || 0} من ${q.count})`, '#ffc83d', el('em', {}, `${num(q.reward.coins)} ذهب`))), el('p', {}, open.length ? `خلّصت ${d.done.length} من ${SIDE_QUESTS.length}. المهام تنحسب لحالها، وكل ما خلصت وحدة تطلع الثانية.` : 'خلّصت كل المهام الجانبية!')];
+  }
+  fruits() {
+    const { save, fruit: F } = this.g, x = F.eaten, d = save.gear;
+    if (x) return [this.row(`فاكهة ${x.name}`, x.line, x.color, el('em', {}, 'قدرتك')), ...GROWTH[x.kind].map((t, i) => this.row(t, `تنفتح في ${STAGES[RIPE[i + 1]].name}`, x.color, el('em', {}, F.level > i + 1 ? 'مفتوحة' : 'مقفولة'))), el('p', {}, 'الفواكه الزايدة تتحول لذهب.')];
+    if (save.stage < FRUIT_STAGE) return [el('p', {}, `جسمك ما يتحمل فاكهة قوة قبل ${STAGES[FRUIT_STAGE].name}.${d.fruits.length ? ` معك ${d.fruits.length} تنتظرك.` : ''}`)];
+    return [el('p', {}, 'تاكل وحدة بس، وما تتغير بعدها. تبي خيارات أكثر؟ دوّر الصناديق البنفسجية والبوابات والزعماء قبل ما تختار.'), ...d.fruits.map((id) => { const y = fruit(id); return this.row(`فاكهة ${y.name}`, y.line, y.color, this.sure === id ? this.act('أكيد؟', () => { this.sure = null; F.eat(id); }) : this.act('كلها', () => { this.sure = id; })); })];
   }
   notes() { const got = LETTERS.filter((l) => this.g.gear.d.letters.includes(l.id)); return got.length ? got.map((l) => el('blockquote', {}, l.text)) : [el('p', {}, 'ما عندك رسايل.')]; }
 }

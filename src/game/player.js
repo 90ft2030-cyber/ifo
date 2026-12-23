@@ -78,6 +78,7 @@ export class Player {
       this.stamina = 0; this.stamT = 1.4; this.blocking = false; this.blockGap = -0.7; g.audio.play('shatter'); g.hud.number(this.pos, 'انكسر دفاعك', 'hurt', 2.4);
     }
     dmg = Math.max(1, Math.round(dmg * difficulty(g).dmg * (0.9 + Math.random() * 0.2)));
+    dmg = Math.round(g.fruit.absorb(dmg)); if (dmg <= 0) { this.invuln = 0.35; g.audio.play('clang'); return 'block'; }
     this.hp -= dmg; this.hurt = 1; this.invuln = 0.35; this.sinceHit = 0;
     if (this.meditating) { this.meditating = false; g.hud.toast('انقطع تأملك!'); }
     this.medLock = 1.2;
@@ -112,6 +113,7 @@ export class Player {
     if (this.stamT <= 0) this.stamina = Math.min(STAMINA.max, this.stamina + STAMINA.regen * (this.blocking ? 0.35 : 1) * dt);
     if (input.take('fly')) { if (g.events.gate) g.hud.toast('ما تقدر تطير داخل البوابة', 'deny'); else this.toggleFly(); }
     if (input.take('swap')) g.gear.swap();
+    if (input.take('fruit')) g.fruit.use();
     this.#lockOn(input);
     this.#meditate(dt, input, m.len);
     if (this.meditating) { wx = wz = 0; }

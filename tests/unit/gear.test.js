@@ -4,7 +4,8 @@ import { KINDS, RARITY, PERKS, cleanGear, freshGear, coinsFor } from '../../src/
 import { WEAPONS, GATES, SIDE_QUESTS, LETTERS, TRIALS, TIPS } from '../../src/data/content.js';
 import { ENEMIES, BOSSES, LANDMARKS, CONTINENTS } from '../../src/data/lore.js';
 
-const LISTS = { weapons: WEAPONS, sideQuests: SIDE_QUESTS, gates: GATES, letters: LETTERS };
+import { FRUITS, GROWTH, ripeness } from '../../src/data/fruits.js';
+const LISTS = { weapons: WEAPONS, sideQuests: SIDE_QUESTS, gates: GATES, letters: LETTERS, fruits: FRUITS };
 
 test('content: ids are unique and every reference exists', () => {
   for (const l of [WEAPONS, GATES, SIDE_QUESTS, LETTERS, TRIALS]) assert.equal(new Set(l.map((x) => x.id)).size, l.length);
@@ -33,4 +34,11 @@ test('gear: a damaged record becomes a playable one', () => {
 test('gear: a bundle on the ground never doubles a weapon you still own', () => {
   const g = cleanGear({ ...freshGear(), own: ['fa_moon'], grave: { x: 1, z: 2, coins: 10, own: ['fa_moon', 'sw_frost'] } }, LISTS);
   assert.deepEqual(g.grave, { x: 1, z: 2, coins: 10, own: ['sw_frost'] });
+});
+
+test('fruits: twenty, each kind grows, and a save keeps only real ones', () => {
+  assert.equal(new Set(FRUITS.map((f) => f.id)).size, 20); for (const f of FRUITS) assert.equal(GROWTH[f.kind]?.length, 2, f.id);
+  assert.deepEqual([0, 4, 9, 14, 18].map(ripeness), [0, 1, 2, 3, 3]);
+  const a = cleanGear({ ...freshGear(), fruits: ['fire', 'zz', 'fire'] }, LISTS); assert.deepEqual([a.fruit, a.fruits], [null, ['fire']]);
+  const b = cleanGear({ ...freshGear(), fruit: 'ice', fruits: ['fire'] }, LISTS); assert.deepEqual([b.fruit, b.fruits], ['ice', []]);
 });

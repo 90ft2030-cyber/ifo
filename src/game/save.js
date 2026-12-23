@@ -4,6 +4,8 @@ import { MAX_RINGS, MAX_TALENT } from './rules.js';
 import { freshGear, cleanGear } from '../data/items.js';
 import { WEAPONS, SIDE_QUESTS, GATES, LETTERS } from '../data/content.js';
 
+import { FRUITS } from '../data/fruits.js';
+
 const KEY = 'world-of-destruction:save', SET = 'world-of-destruction:settings';
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -32,7 +34,7 @@ export function cleanSave(s) {
     v: 1, qi: num(s.qi, 0, 1e9, 0), talent: int(s.talent, 0, MAX_TALENT), powers, rings, quest: int(s.quest, 0, QUESTS.length), pos,
     bosses: list(s.bosses, (id) => Object.hasOwn(BOSSES, id)), visited: list(s.visited, (id) => Object.hasOwn(DIALOGUE, id)), crystals: list(s.crystals, Number.isInteger),
     hp: num(s.hp, 0.05, 1, 1), mana: num(s.mana, 0, 1, 1), ended: s.ended === true, hints: num(s.hints, 0, 1e6, 0), rev: int(s.rev, 0, 1e12), blank: s.blank === true, name: cleanName(s.name),
-    gear: cleanGear(s.gear, { weapons: WEAPONS, sideQuests: SIDE_QUESTS, gates: GATES, letters: LETTERS }),
+    gear: cleanGear(s.gear, { weapons: WEAPONS, sideQuests: SIDE_QUESTS, gates: GATES, letters: LETTERS, fruits: FRUITS }),
   };
 }
 export const storeSave = (s) => write(KEY, s);

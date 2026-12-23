@@ -2,7 +2,7 @@
 export const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyF: 'fly', KeyC: 'descend', KeyJ: 'attack', KeyK: 'heavy', KeyV: 'heavy', KeyL: 'block', KeyX: 'block', KeyR: 'dodge', KeyH: 'pill', KeyG: 'pill', Tab: 'lock', KeyE: 'interact', KeyQ: 'meditate',
-  KeyM: 'map', KeyB: 'bag', KeyI: 'bag', KeyT: 'swap', Escape: 'pause', Enter: 'confirm',
+  KeyM: 'map', KeyB: 'bag', KeyI: 'bag', KeyT: 'swap', KeyZ: 'fruit', Escape: 'pause', Enter: 'confirm',
   Digit1: 'p0', Digit2: 'p1', Digit3: 'p2', Digit4: 'p3', Digit5: 'p4', Digit6: 'p5',
 };
 // Buttons come from mousedown/mouseup, one event each. The `buttons` mask of a pointermove can read 0 under

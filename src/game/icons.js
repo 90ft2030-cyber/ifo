@@ -21,6 +21,7 @@ export const ICON = {
   heavy: s('<path d="M12 2v12M8 6l4-4 4 4M4 20l4-5M20 20l-4-5M12 21v-4"/>'),
   target: s('<circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
   bag: s('<path d="M5 8h14l1 13H4zM8.5 8V6.5a3.5 3.5 0 0 1 7 0V8M9 12.5h6"/>'),
+  fruit: s('<path d="M12 8c-4-3-8 0-7.500 5 .5 5 4 8 7.500 8s7-3 7.500-8c.5-5-3.500-8-7.500-5zM12 8c0-3 1-5 4-5.500M12 14a2 2 0 1 0 2 2"/>'),
   swap: s('<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>'),
   coin: s('<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5h5v5h-5z"/>'),
   map: s('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),

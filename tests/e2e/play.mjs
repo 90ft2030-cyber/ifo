@@ -170,6 +170,8 @@ await check('reload right after the last boss still shows the ending', async () 
 
 }
 // ---------------------------------------------------------------- sword fight
+import { FRUITS } from '../../src/data/fruits.js';
+const ids = FRUITS.map((f) => f.id);
 const arena = async () => { const f = await open(); await f.load(); await f.start('بداية جديدة'); await f.debug('teleport', 791, -360); await f.frames(4); return f; };
 // Rolls and plunges can be over between two polls: watch every frame.
 const onFrame = (g, test, act = 'null') => g.p.evaluate(`new Promise((ok, no) => { const end = performance.now() + 30000, go = () => { const s = window.__game.state(); if (${test}) ok(${act}); else if (performance.now() > end) no(new Error('never happened')); else requestAnimationFrame(go); }; go(); })`);
@@ -359,6 +361,18 @@ await check('a breakthrough brings a trial, and living through it is counted', a
 });
 await check('keys can be changed', async () => {
   await L.press('Escape'); await L.p.locator('.keys button', { hasText: 'الشنطة' }).click(); await L.press('n'); await L.press('Escape'); await L.press('n'); await L.until(() => window.__game.state().mode === 'bag'); must(!L.errors.length, L.errors[0]);
+});
+}
+if (part('fruit')) {
+// ---- power fruits
+await check('a fruit is chosen in the bag, and every fruit works at every stage', async () => {
+  const t = await arena(); await t.debug('noTrials'); must((await t.st()).fruits.length === 0, 'too early'); await t.debug('giveQi', 1000); await t.until(() => window.__game.state().fruits.length === 3);
+  await t.press('b'); await t.p.getByRole('button', { name: 'الفاكهة', exact: true }).last().click(); await t.p.getByRole('button', { name: 'كلها' }).first().click(); await t.p.getByRole('button', { name: 'أكيد؟' }).click(); must((await t.st()).fruit, 'not eaten'); await t.press('b');
+  await t.debug('teleport', 700, -330);
+  for (const qi of [0, 4000, 9000]) { if (qi) await t.debug('giveQi', qi); for (const id of ids) {
+    await t.p.evaluate((id) => { const d = window.__game.debug; d.clearFoes(); d.setHp(1e9); d.foe('bandit', 4); d.foe('wolf', 6); d.fruit(id); }, id); await t.press('z'); must((await t.st()).fruitCool > 0, `${id} did nothing`); await t.frames(6);
+  } }
+  const s = await t.st(); must(Number.isFinite(s.x) && Number.isFinite(s.hp) && !t.errors.length, t.errors[0] || 'bad state'); await t.ctx.close();
 });
 }
 await browser.close(); server.close();
