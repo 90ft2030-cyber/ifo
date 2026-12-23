@@ -19,7 +19,7 @@ export class Quests {
   }
   complete() {
     const g = this.g, q = this.current; if (!q) return;
-    g.save.quest++; this.wait = q.type === 'boss' ? 3.2 : 1.2; g.audio.play('quest'); g.hud.toast(`اكتملت المهمة: ${q.title}`, 'gold');
+    g.save.quest++; this.wait = q.type === 'boss' ? 3.2 : 1.2; g.audio.play('quest'); g.hud.toast(`خلصت المهمة: ${q.title}`, 'gold');
     if (q.id === 'q_gate') this.wait = 4.2; // let the gate open before the ending
     g.persist(true);
   }

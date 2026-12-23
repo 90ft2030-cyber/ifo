@@ -27,7 +27,7 @@ export class Progression {
       fx.ring(V, '#ffffff', 0.5, 15, 0.7); fx.ring(V, color, 0.5, 22, 1.1, 0.1); fx.burst(V, color, 80, { speed: 17, size: 0.42, life: 1.3 }); fx.burst(V, '#ffffff', 30, { speed: 9, up: 8, size: 0.3, life: 1.4 });
       cam.shake(0.9); combat.blast(pl.pos.x, pl.pos.z, pl.pos.y + 1, 9, 1, { color, knock: 16, up: 6, heavy: true, sound: false });
     });
-    hud.banner(newRealm ? 'اختراق عالم جديد' : 'اختراق', STAGES[s].name, color);
+    hud.banner(newRealm ? 'اختراق لعالم جديد' : 'اختراق', STAGES[s].name, color);
     if (from < FLIGHT_STAGE && s >= FLIGHT_STAGE) combat.after(3.4, () => hud.hint('fly', true));
     pl.glow = 7; g.persist();
   }

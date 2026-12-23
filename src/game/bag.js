@@ -23,18 +23,18 @@ export class Bag {
     out.push(this.row(`${k.name} الدم`, `${k.line}. يكبر مع كل اختراق وما يطيح منك`, '#ff4a55', gear.id ? this.act('امسكه', () => gear.equip(0)) : el('em', {}, 'في يدك'), '.blood'));
     const own = WEAPONS.filter((w) => d.own.includes(w.id)).sort((a, b) => b.rarity - a.rarity);
     for (const w of own) {
-      const slot = d.slots.includes(w.id); out.push(this.row(w.name, `${KINDS[w.kind].name} ${RARITY[w.rarity].name} · ${PERKS[w.perk]} · ${w.line}`, RARITY[w.rarity].color, el('div.pair2', {}, gear.id === w.id ? el('em', {}, 'في يدك') : this.act('امسكه', () => gear.wield(w.id)), slot ? this.act('شيله', () => gear.stow(w.id)) : '')));
+      const slot = d.slots.includes(w.id); out.push(this.row(w.name, `${KINDS[w.kind].name} · ${RARITY[w.rarity].name} · ${PERKS[w.perk]} · ${w.line}`, RARITY[w.rarity].color, el('div.pair2', {}, gear.id === w.id ? el('em', {}, 'في يدك') : this.act('امسكه', () => gear.wield(w.id)), slot ? this.act('شيله', () => gear.stow(w.id)) : '')));
     }
-    out.push(el('p', {}, own.length ? `تبدّل بين سلاح الدم و${SLOTS} أسلحة وقت القتال. إذا متّ تطيح الأسلحة ونص الذهب مكانك، وترجع تاخذها.` : 'ما لقيت أسلحة للحين. دوّر الصناديق (مربعات ذهبية على الخريطة الصغيرة)، والبوابات الزرقاء، والمتجر.')); return out;
+    out.push(el('p', {}, own.length ? `تبدّل بين سلاح الدم و${SLOTS} أسلحة وقت القتال. إذا متّ تطيح الأسلحة ونص الذهب مكانك، وترجع تاخذها.` : 'ما لقيت أسلحة للحين. دوّر الصناديق (المربعات على الخريطة الصغيرة)، والبوابات الزرقاء، والمتجر.')); return out;
   }
   shop() {
     const { gear, world, player: pl } = this.g, near = ['village', 'sect'].some((id) => { const p = world.landmarks[id].position; return Math.hypot(p.x - pl.pos.x, p.z - pl.pos.z) < 62; });
     if (!near) return [el('p', {}, 'المتجر في قرية الموريم وطائفة السيف السماوي. روح لوحدة منهم عشان تشتري.')];
-    return [...gear.offers().map((o) => this.row(o.name, o.weapon ? `${KINDS[o.weapon.kind].name} ${RARITY[o.weapon.rarity].name} · ${PERKS[o.weapon.perk]}` : o.line, o.weapon ? RARITY[o.weapon.rarity].color : '#7dff9a', o.off ? el('em', {}, o.off) : this.act(`${num(o.price)} ذهب`, () => gear.buy(o.id), gear.d.coins < o.price))), el('p', {}, 'البنفسجي والذهبي ما ينباعون. تاخذهم من الزعماء والبوابات والصناديق البنفسجية.')];
+    return [...gear.offers().map((o) => this.row(o.name, o.weapon ? `${KINDS[o.weapon.kind].name} · ${RARITY[o.weapon.rarity].name} · ${PERKS[o.weapon.perk]}` : o.line, o.weapon ? RARITY[o.weapon.rarity].color : '#7dff9a', o.off ? el('em', {}, o.off) : this.act(`${num(o.price)} ذهب`, () => gear.buy(o.id), gear.d.coins < o.price))), el('p', {}, 'البنفسجي والذهبي ما ينباعون. عند الزعماء والبوابات، والبنفسجي في صناديقه بعد.')];
   }
   side() {
     const { events, gear } = this.g, d = gear.d, open = events.active;
-    return [...open.map((q) => this.row(q.title, `${q.text} (${d.side[q.id] || 0} من ${q.count})`, '#ffc83d', el('em', {}, `${num(q.reward.coins)} ذهب`))), el('p', {}, open.length ? `خلّصت ${d.done.length} من ${SIDE_QUESTS.length}. المهام تنحسب لحالها، وكل ما خلصت وحدة تطلع الثانية.` : 'خلّصت كل المهام الجانبية!')];
+    return [...open.map((q) => this.row(q.title, `${q.text} (${d.side[q.id] || 0} من ${q.count})`, '#ffc83d', el('em', {}, `${num(q.reward.coins)} ذهب`))), el('p', {}, open.length ? `خلّصت ${d.done.length} من ${SIDE_QUESTS.length}. المهام تنحسب لحالها، وكل ما خلصت وحدة تطلع غيرها.` : 'خلّصت كل المهام الجانبية!')];
   }
   fruits() {
     const { save, fruit: F } = this.g, x = F.eaten, d = save.gear;
@@ -42,5 +42,5 @@ export class Bag {
     if (save.stage < FRUIT_STAGE) return [el('p', {}, `جسمك ما يتحمل فاكهة قوة قبل ${STAGES[FRUIT_STAGE].name}.${d.fruits.length ? ` معك ${d.fruits.length} تنتظرك.` : ''}`)];
     return [el('p', {}, 'تاكل وحدة بس، وما تتغير بعدها. تبي خيارات أكثر؟ دوّر الصناديق البنفسجية والبوابات والزعماء قبل ما تختار.'), ...d.fruits.map((id) => { const y = fruit(id); return this.row(`فاكهة ${y.name}`, y.line, y.color, this.sure === id ? this.act('أكيد؟', () => { this.sure = null; F.eat(id); }) : this.act('كلها', () => { this.sure = id; })); })];
   }
-  notes() { const got = LETTERS.filter((l) => this.g.gear.d.letters.includes(l.id)); return got.length ? got.map((l) => el('blockquote', {}, l.text)) : [el('p', {}, 'ما عندك رسايل.')]; }
+  notes() { const got = LETTERS.filter((l) => this.g.gear.d.letters.includes(l.id)); return got.length ? got.map((l) => el('blockquote', {}, l.text)) : [el('p', {}, 'ما وصلك شي للحين.')]; }
 }

@@ -21,7 +21,7 @@ export class Events {
     for (const q of this.active) {
       if (q.type !== type) continue; if (type === 'weapon' ? value < q.target : q.target && value !== q.target && type !== 'chest') continue;
       this.d.side[q.id] = Math.min(q.count, (this.d.side[q.id] || 0) + 1); if (this.d.side[q.id] < q.count) continue;
-      this.d.done.push(q.id); delete this.d.side[q.id]; this.g.gear.coins(q.reward.coins); this.g.progression.gainQi(stageSpan(this.g.save.stage) * Math.min(0.25, 0.08 + q.reward.qi / 4000)); this.g.audio.play('quest'); this.g.hud.toast(`مهمة جانبية: ${q.title}`, 'gold'); this.g.persist();
+      this.d.done.push(q.id); delete this.d.side[q.id]; this.g.gear.coins(q.reward.coins); this.g.progression.gainQi(stageSpan(this.g.save.stage) * Math.min(0.25, 0.08 + q.reward.qi / 4000)); this.g.audio.play('quest'); this.g.hud.toast(`خلصت مهمة جانبية: ${q.title}`, 'gold'); this.g.persist();
     }
   }
 
@@ -55,9 +55,9 @@ export class Events {
   /** The gate closes: won, out of time, or the player fell. */
   close(won, why = '') {
     const G = this.gate; if (!G) return; const { gear, hud, audio, fx, combat, enemies, progression, save } = this.g, { o } = G; this.gate = null; this.wall?.removeFromParent(); this.wall?.geometry.dispose(); this.wall?.material.dispose(); this.wall = null; o.wait = won ? 420 : 20;
-    if (!won) { combat.clear(); enemies.clear(); hud.banner('انقفلت البوابة', why || 'خلص الوقت', '#ff5a5a'); audio.play('deny'); return; }
+    if (!won) { combat.clear(); enemies.clear(); hud.banner('ضاعت البوابة', why || 'خلص الوقت', '#ff5a5a'); audio.play('deny'); return; }
     const first = !this.d.gates.includes(o.d.id), s = gateStage(o.d); if (first) this.d.gates.push(o.d.id); V.set(o.x, o.y + 1, o.z); fx.pillar(V, '#5ce08a', 2.4, 60, 2.4); fx.burst(V, '#ffd36b', 60, { speed: 12, up: 6, gravity: 9, size: 0.34, life: 1.2 }); audio.play('quest');
-    hud.banner('أغلقت البوابة', o.d.name, '#5ce08a'); gear.coins((120 + s * 45) * (first ? 1 : 0.5)); progression.gainQi(stageSpan(save.stage) * (first ? 0.3 : 0.12)); if (first) { const id = gear.roll(s > 9 ? 3 : 2, s > 9 ? 4 : 3) || gear.roll(0, 4); if (id) gear.give(id); this.g.fruit.find(); }
+    hud.banner('قفّلت البوابة', o.d.name, '#5ce08a'); gear.coins((120 + s * 45) * (first ? 1 : 0.5)); progression.gainQi(stageSpan(save.stage) * (first ? 0.3 : 0.12)); if (first) { const id = gear.roll(s > 9 ? 3 : 2, s > 9 ? 4 : 3) || gear.roll(0, 4); if (id) gear.give(id); this.g.fruit.find(); }
     this.saw('gate', o.d.id); this.g.persist(true);
   }
 
@@ -76,7 +76,7 @@ export class Events {
       else { t.next = kind === 'fire' ? 1.1 : 0.95; H({ shape: 'circle', x, z, r: kind === 'fire' ? 3.4 : 2.7 }, 1, kind === 'fire' ? '#ff7a30' : '#c7a6ff', 30); const a = Math.random() * 6.28; H({ shape: 'circle', x: x + Math.sin(a) * 5, z: z + Math.cos(a) * 5, r: 2.7 }, 1.15, '#c7a6ff', 30); }
     }
     if (t.foe ? t.foe.alive && t.t < t.end : t.t < t.end + 1.4) return;
-    this.trial = null; this.d.trials++; this.calm = -20; save.talent = Math.min(MAX_TALENT, save.talent + 1); pl.refresh(true); fx.pillar(pl.pos, '#ffd36b', 1.6, 60, 2); audio.play('quest'); this.g.hud.banner('نجوت من المحنة', 'موهبتك زادت، ورجع دمك كامل', '#ffd36b'); this.g.persist(true);
+    this.trial = null; this.d.trials++; this.calm = -20; save.talent = Math.min(MAX_TALENT, save.talent + 1); pl.refresh(true); fx.pillar(pl.pos, '#ffd36b', 1.6, 60, 2); audio.play('quest'); this.g.hud.banner('عدّيت المحنة', 'موهبتك زادت، ورجع دمك كامل', '#ffd36b'); this.g.persist(true);
   }
 
   update(dt, time) {
@@ -84,7 +84,7 @@ export class Events {
     for (const o of this.gates) { const far = Math.hypot(o.x - p.x, o.z - p.z); o.wait = Math.max(0, o.wait - dt); o.obj.visible = far < 420 && o.wait <= 0 && this.gate?.o !== o; if (!o.obj.visible) continue; o.obj.rotation.y = Math.atan2(p.x - o.x, p.z - o.z); o.core.rotation.z = time * 0.8; if (far < 60 && Math.random() < dt * 12) this.g.fx.swirl(o.obj.position, '#7ec0ff', 2.8, 4.5, 1, { up: 1.2, life: 1 }); }
     const G = this.gate;
     if (G) {
-      G.t -= dt; const live = enemies.live.length; if (pl.dead) { this.close(false, 'سقطت داخلها'); return; } if (G.t <= 0) { this.close(false); return; }
+      G.t -= dt; const live = enemies.live.length; if (pl.dead) { this.close(false, 'طحت داخلها'); return; } if (G.t <= 0) { this.close(false); return; }
       const dx = p.x - G.o.x, dz = p.z - G.o.z, r = Math.hypot(dx, dz), m = ARENA - 0.8; if (r > m) { p.x = G.o.x + dx / r * m; p.z = G.o.z + dz / r * m; } if (p.y > G.o.y + 14) p.y = G.o.y + 14;
       if (!live && (G.gap -= dt) <= 0) { G.gap = 1.4; if (G.wave >= G.o.d.waves) this.close(true); else this.#wave(); }
     }
@@ -96,7 +96,7 @@ export class Events {
     if ((this.look -= dt) > 0) return; this.look = 0.5;
     for (const l of LANDMARKS) { const c = this.g.world.landmarks[l.id].position; if (Math.hypot(c.x - p.x, c.z - p.z) < l.radius + 5) this.saw('visit', l.id); }
     for (const w of d.own) if (this.active.some((q) => q.type === 'weapon')) this.saw('weapon', this.g.gear.rarity(w));
-    for (const l of LETTERS) if (!d.letters.includes(l.id) && !save.bosses.includes(l.before)) { const c = bosses.spot(l.before); if (Math.hypot(c.x - p.x, c.z - p.z) < 130) { d.letters.push(l.id); hud.toast('لقيت ورقة بدون اسم. اقراها من الشنطة', 'gold'); this.g.audio.play('talk'); this.g.persist(); break; } }
+    for (const l of LETTERS) if (!d.letters.includes(l.id) && !save.bosses.includes(l.before)) { const c = bosses.spot(l.before); if (Math.hypot(c.x - p.x, c.z - p.z) < 130) { d.letters.push(l.id); hud.toast('لقيت رسالة بدون اسم. اقراها من الشنطة', 'gold'); this.g.audio.play('talk'); this.g.persist(); break; } }
   }
 }
 

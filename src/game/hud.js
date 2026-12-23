@@ -22,15 +22,15 @@ const HINTS = {
   move: { key: 'WASD للحركة، Shift للجري، والماوس للكاميرا', touch: 'حرّك من يسار الشاشة، ولف الكاميرا من يمينها' },
   jump: { key: 'Space للقفز، ومرتين لفن الخفة', touch: 'زر القفز، ومرتين لفن الخفة' },
   interact: { key: 'اتبع العلامة، وكلّم الشيخ بزر E', touch: 'اتبع العلامة، وكلّم الشيخ بزر الكلام' },
-  attack: { key: 'J أو كليك يسار: خمس ضربات متتالية', touch: 'زر السيف: خمس ضربات متتالية' },
-  dodge: { key: 'R للدحرجة. تدحرج قبل الضربة بلحظة ويبطى الوقت', touch: 'زر الدحرجة. اضغطه قبل الضربة بلحظة ويبطى الوقت' },
-  block: { key: 'كليك يمين أو L للصد. صد لحظة الضربة يكسر توازن الوحش', touch: 'زر الصد. اضغطه لحظة الضربة ويكسر توازن الوحش' },
-  heavy: { key: 'K أو V ضربة ثقيلة، وتتغير حسب كم ضربة قبلها', touch: 'الضربة الثقيلة تتغير حسب كم ضربة قبلها' },
-  pill: { key: 'H تاكل حبة شفاء. معك ثلاث، وترجع بقتل الوحوش', touch: 'زر الحبة يشفيك. معك ثلاث، وترجع بقتل الوحوش' },
+  attack: { key: 'J أو كليك يسار: خمس ضربات ورا بعض', touch: 'زر الضرب: خمس ضربات ورا بعض' },
+  dodge: { key: 'R للدحرجة. تدحرج قبل الضربة بلحظة ويبطي الوقت', touch: 'زر الدحرجة. اضغطه قبل الضربة بلحظة ويبطي الوقت' },
+  block: { key: 'كليك يمين أو L للصد. صد لحظة الضربة يكسر توازن الوحش', touch: 'زر الصد. اضغطه لحظة الضربة وينكسر توازن الوحش' },
+  heavy: { key: 'K أو V ضربة ثقيلة، وتتغير حسب كم ضربة قبلها', touch: 'زر الثقيلة: ضربتها تتغير حسب كم ضربة قبلها' },
+  pill: { key: 'H لحبة شفاء. معك ثلاث، وترجع بقتل الوحوش', touch: 'زر الشفاء يعالجك. معك ثلاث، وترجع بقتل الوحوش' },
   lock: { key: 'Tab يثبّت الكاميرا على وحش واحد', touch: 'زر التثبيت يخلي الكاميرا على وحش واحد' },
-  meditate: { key: 'اضغط Q باستمرار عشان تتأمل وتجمع تشي', touch: 'اضغط زر اللوتس باستمرار عشان تتأمل' },
-  power: { key: 'رقم 1 يجمّد الزمن حولك', touch: 'زر الساعة يجمّد الزمن حولك' },
-  fly: { key: 'زر F للطيران على السيف، Space للصعود، C للنزول', touch: 'زر السيف الطائر. القفز يرفعك والسهم ينزلك' },
+  meditate: { key: 'اضغط Q باستمرار عشان تتأمل وتجمع تشي', touch: 'اضغط زر التأمل باستمرار وتجمع تشي' },
+  power: { key: 'رقم 1 يبطّي الأعداء حولك', touch: 'زر الوقت يبطّي الأعداء حولك' },
+  fly: { key: 'زر F للطيران على السيف، Space للصعود، C للنزول', touch: 'زر الطيران لسيفك. القفز يرفعك والنزول ينزّلك' },
 };
 const HINT_ORDER = ['move', 'jump', 'interact', 'attack', 'dodge', 'block', 'heavy', 'pill', 'lock', 'meditate', 'power'];
 const BASIC_HINTS = ['move', 'jump', 'interact', 'attack', 'meditate', 'power']; // a save with hints: 1 has seen these; settings.fight says the combat ones were seen too
@@ -77,9 +77,9 @@ export class Hud {
     this.prompt = el('div.prompt', {}, el('kbd', { dir: 'ltr' }, 'E'), this.promptText = el('span', {}, 'كلّم')); this.marker = el('div.marker', {}, el('i'), ltr('')); this.labelBox = el('div.labels'); this.nums = el('div.nums');
     this.lockEl = el('div.lockmark'); this.witchEl = el('div.witch'); this.moveEl = el('div.movename'); this.chainEl = el('div.chain', {}, el('b'), el('span', {}, 'ضربة'));
     for (let i = 0; i < 26; i++) { const n = el('span', { dir: 'rtl' }); this.nums.append(n); this.marks.push(n); } this.nextNum = 0;
-    this.toastBox = el('div.toasts', { role: 'status' }); this.hintBox = el('div.hint'); this.bannerEl = el('div.banner', { role: 'status' }); this.flashEl = el('div.flash'); this.fallen = el('div.fallen', {}, el('b', {}, 'سقطت'), el('p', {}, '')); this.fallen.lastChild.textContent = '';
+    this.toastBox = el('div.toasts', { role: 'status' }); this.hintBox = el('div.hint'); this.bannerEl = el('div.banner', { role: 'status' }); this.flashEl = el('div.flash'); this.fallen = el('div.fallen', {}, el('b', {}, 'طحت'), el('p', {}, '')); this.fallen.lastChild.textContent = '';
     this.hud = el('div.hud', {}, this.witchEl, this.labelBox, this.lockEl, this.chainEl, this.moveEl, this.marker, this.nums, this.status, this.corner, this.quest, this.eventEl, this.bossEl, this.powerRow, this.touch, this.prompt, this.hintBox, this.toastBox);
-    this.speaker = el('strong'); this.line = el('p'); this.dialog = el('section.dialog', { role: 'dialog' }, this.speaker, this.line, el('span.more', {}, 'اضغط للمتابعة')); this.dialog.addEventListener('click', () => this.g.nextLine());
+    this.speaker = el('strong'); this.line = el('p'); this.dialog = el('section.dialog', { role: 'dialog' }, this.speaker, this.line, el('span.more', {}, 'اضغط وكمّل')); this.dialog.addEventListener('click', () => this.g.nextLine());
     this.screen = el('div.screen'); this.root.append(this.flashEl, this.hud, this.fallen, this.bannerEl, this.dialog, this.screen);
     this.show(false);
   }
@@ -140,7 +140,7 @@ export class Hud {
     this.style(this.mana.fill, 'transform', pct(pl.mana, pl.maxMana)); this.text(this.mana.val, `${num(pl.mana)} / ${num(pl.maxMana)}`);
     this.style(this.stam.fill, 'transform', pct(pl.stamina, STAMINA.max)); this.cls(this.stam.e, 'low', pl.stamina < 22);
     this.text(this.pillCount, `×${pl.pills}`); this.text(this.btn.pill.lastChild, `شفاء ${pl.pills}`); this.cls(this.pillSlot, 'dry', pl.pills < 1); this.cls(this.btn.pill, 'dry', pl.pills < 1); this.#fight();
-    const x = xpProgress(save.qi); this.style(this.qi.fill, 'transform', pct(x, 1)); this.text(this.qi.val, save.stage >= STAGES.length - 1 ? 'MAX' : `${num(save.qi)} / ${num(STAGES[save.stage + 1].need)}`);
+    const x = xpProgress(save.qi); this.style(this.qi.fill, 'transform', pct(x, 1)); this.text(this.qi.val, save.stage >= STAGES.length - 1 ? 'كامل' : `${num(save.qi)} / ${num(STAGES[save.stage + 1].need)}`);
     this.text(this.stageEl, STAGES[save.stage].name); this.text(this.rankEl, rankLetter(save.stage)); const tr = talentRank(save.talent); this.text(this.talentEl, `الموهبة ${tr.name}`); const rt = ringTotal(save.rings); this.text(this.ringEl, rt ? `الحلقات ${rt}` : '');
 
     const land = world.continentAt(pl.pos.x, pl.pos.z), near = LANDMARKS.find((l) => Math.hypot(world.landmarks[l.id].position.x - pl.pos.x, world.landmarks[l.id].position.z - pl.pos.z) < l.radius + 8);
@@ -159,13 +159,13 @@ export class Hud {
       const own = powers.owned(s.id), cd = Math.max(0, powers.cd[s.id] || 0), d = POWERS[s.id]; this.cls(s.b, 'locked', !own); this.cls(s.b, 'dry', own && pl.mana < d.mana * pl.maxMana); this.cls(s.b, 'cooling', cd > 0);
       this.style(s.veil, 'transform', `scaleY(${(cd / d.cooldown).toFixed(2)})`); this.text(s.cd, cd > 0 ? String(Math.ceil(cd)) : '');
     }
-    this.#gear(); const npc = this.g.focus(); if (npc) { this.text(this.promptText, npc.label); this.text(this.btn.talk.lastChild, npc.label === 'كلّم' ? 'كلام' : 'خذ'); } this.cls(this.prompt, 'on', npc && this.g.mode === 'play'); this.cls(this.btn.talk, 'on2', !!npc);
+    this.#gear(); const npc = this.g.focus(); if (npc) { this.text(this.promptText, npc.label); this.text(this.btn.talk.lastChild, npc.label === 'كلّم' ? 'كلام' : 'يلا'); } this.cls(this.prompt, 'on', npc && this.g.mode === 'play'); this.cls(this.btn.talk, 'on2', !!npc);
     if (npc) { V.set(npc.p.x, npc.p.y + 2.5, npc.p.z).project(cam.cam); this.style(this.prompt, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${Math.max(60, (-V.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%,-100%)`); }
     const canFly = save.stage >= FLIGHT_STAGE, fb = this.btn.fly; if (fb.__m !== canFly) { fb.__m = canFly; fb.firstChild.innerHTML = ICON[canFly ? 'fly' : 'run']; fb.lastChild.textContent = canFly ? 'طيران' : 'جري'; } this.cls(fb, 'lit', canFly ? pl.flying : input.runLock);
     const mb = this.btn.med; if (mb.__m !== pl.flying) { mb.__m = pl.flying; mb.firstChild.innerHTML = ICON[pl.flying ? 'down' : 'meditate']; mb.lastChild.textContent = pl.flying ? 'نزول' : 'تأمل'; }
 
     if (this.bossFoe) { const k = this.bossFoe.hp / this.bossFoe.maxHp; this.style(this.bossFill, 'transform', pct(k, 1)); this.style(this.bossLag, 'transform', pct(k, 1)); }
-    this.#labels(combat); this.#tags(); this.#hints(dt); if (pl.dead && !this.fell) { const n = this.g.save.gear.grave; this.fallen.lastChild.textContent = `${n ? 'أغراضك طاحت هنا، وتلقاها على الخريطة بالأحمر. ' : 'التشي حقك محفوظ. '}${TIPS[Math.floor(Math.random() * TIPS.length)]}`; } this.fell = pl.dead; this.cls(this.fallen, 'on', pl.dead);
+    this.#labels(combat); this.#tags(); this.#hints(dt); if (pl.dead && !this.fell) { const n = this.g.save.gear.grave; this.fallen.lastChild.textContent = `${n ? 'أغراضك طاحت منك، وتلقاها على الخريطة بالأحمر. ' : 'التشي حقك محفوظ. '}${TIPS[Math.floor(Math.random() * TIPS.length)]}`; } this.fell = pl.dead; this.cls(this.fallen, 'on', pl.dead);
     if (input.move().len > 0.3 && this.hintT > 1.5) this.did('move'); if (!pl.grounded && pl.vel.y > 3) this.did('jump');
     if ((this.mapT -= dt) <= 0) { this.mapT = 0.1; this.#minimap(); }
   }
@@ -175,7 +175,7 @@ export class Hud {
     const x = this.g.fruit.eaten, cd = Math.ceil(this.g.fruit.cool), secs = cd ? String(cd) : ''; this.cls(this.fruitSlot, 'has', !!x); this.cls(this.btn.fruit, 'has', !!x); if (x) { this.text(this.fruitName, x.name); this.style(this.fruitSlot, '--c', x.color); this.style(this.btn.fruit, '--c', x.color); this.text(this.fruitCd, secs); this.text(this.btn.fruit.lastChild, secs || 'فاكهة'); this.cls(this.btn.fruit, 'dry', cd > 0); this.cls(this.fruitSlot, 'dry', cd > 0); }
     this.cls(this.eventEl, 'on', !!(G || T)); if (G) { this.text(this.evName, `${G.o.d.name} · موجة ${G.wave} من ${G.o.d.waves}`); const s = Math.max(0, Math.ceil(G.t)); this.text(this.evTime, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); this.cls(this.eventEl, 'late', s < 20); } else if (T) { this.text(this.evName, T.T.name); this.text(this.evTime, `${Math.max(0, Math.ceil(T.end - T.t))}`); this.cls(this.eventEl, 'late', false); }
   }
-  gain(n) { this.coinEl.classList.remove('go'); void this.coinEl.offsetWidth; this.coinEl.classList.add('go'); if (n >= 60) this.toast(`+${num(n)} قطعة ذهب`, 'gold'); }
+  gain(n) { this.coinEl.classList.remove('go'); void this.coinEl.offsetWidth; this.coinEl.classList.add('go'); if (n >= 60) this.toast(`+${num(n)} ذهب`, 'gold'); }
   #labels() {
     const { enemies, player: pl, cam } = this.g, shown = enemies.live.map((f) => ({ f, d: f.pos.distanceTo(pl.pos) })).filter((o) => o.d < 30).sort((a, b) => a.d - b.d).slice(0, 6), keep = new Set();
     for (const { f, d } of shown) {
@@ -202,14 +202,14 @@ export class Hud {
   saved() { const e = this.savedEl; e.textContent = 'انحفظ'; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
   saveLine() {
     const { cloud, stored } = this.g;
-    if (cloud.state === 'on') return 'لعبك ينحفظ لحاله في حسابك، وتكمّله من أي جهاز';
+    if (cloud.state === 'on') return 'تقدمك ينحفظ لحاله في حسابك، وتكمّله من أي جهاز';
     if (cloud.state === 'elsewhere') return 'لعبتك مفتوحة من جهاز ثاني. حدّث الصفحة عشان تكمّل من هنا';
-    if (cloud.state === 'wait' && !cloud.slow) return 'ندوّر على حفظك في حسابك…';
-    return stored === false ? 'ما نقدر نحفظ هنا. ادخل بحسابك في Claude عشان ما يضيع لعبك' : 'لعبك ينحفظ على هالجهاز بس';
+    if (cloud.state === 'wait' && !cloud.slow) return 'ندوّر على تقدمك في حسابك…';
+    return stored === false ? 'ما نقدر نحفظ هنا. ادخل بحسابك في Claude عشان ما يضيع تقدمك' : 'تقدمك ينحفظ على هالجهاز بس';
   }
   /** Something changed about who is here: refresh the counter and any open list. */
   friends() {
-    const { net } = this.g, n = net.list.length; this.text(this.withEl, n ? `معك ${n === 1 ? 'لاعب' : n === 2 ? 'لاعبين' : `${n} لاعبين`}` : '');
+    const { net } = this.g, n = net.list.length; this.text(this.withEl, n ? `معك ${n === 1 ? 'لاعب' : n === 2 ? 'لاعبين' : n > 10 ? `${n} لاعب` : `${n} لاعبين`}` : '');
     const box = this.friendBox; if (!box?.isConnected) return;
     const engaged = this.g.bosses.engaged, play = this.g.mode !== 'title';
     if (net.state !== 'on') { box.replaceChildren(el('p', {}, net.state === 'wait' ? 'نتصل باللاعبين…' : 'اللعب مع أصحابك ما يشتغل هنا. لازم تدخل بحسابك في Claude، وصاحب اللعبة يدعوك باسمك أو إيميلك.')); return; }
@@ -269,7 +269,7 @@ export class Hud {
     const acts = el('div.acts'), start = (fresh) => (fresh ? this.birth() : this.g.begin(false));
     const first = () => acts.replaceChildren(...(save ? [this.button('كمّل', () => start(false), 'main'), this.button('بداية جديدة', ask)] : [this.button('بداية جديدة', () => start(true), 'main')]));
     const ask = () => acts.replaceChildren(el('p', {}, 'رحلتك القديمة بتنمسح. متأكد؟'), this.button('إيه، ابدأ من جديد', () => start(true), 'danger'), this.button('لا، ارجع', first)); first();
-    this.open(el('div.titlebox', {}, el('h1', {}, 'عالم الدمار'), el('p.sub', {}, 'سيف، تشي، وخمسة قبور لحكام ماتوا في الحرب'), acts, save ? el('p.saved', {}, STAGES[save.stage].name, ' · ', QUESTS[save.quest]?.title || 'تجوال حر') : null, el('p.saveline', {}, this.saveLine()), this.nameField()), 'title');
+    this.open(el('div.titlebox', {}, el('h1', {}, 'عالم الدمار'), el('p.sub', {}, 'سيف، وتشي، وخمسة حكام خسروا الحرب'), acts, save ? el('p.saved', {}, STAGES[save.stage].name, ' · ', QUESTS[save.quest]?.title || 'تجوال حر') : null, el('p.saveline', {}, this.saveLine()), this.nameField()), 'title');
     if (typing) this.screen.querySelector('.name input').focus();
   }
   /** The one thing you inherit: which weapon your blood is tied to. */
@@ -277,14 +277,14 @@ export class Hud {
   pause() {
     const { settings: s, input } = this.g, box = el('div.panel'), row = (l, c) => el('div.row', {}, el('span', {}, l), c), seg = (opts, val, fn) => { const w = el('div.seg', { role: 'group' }); for (const [v, l] of opts) { const b = el('button', { type: 'button', 'aria-pressed': String(v === val) }, l); b.addEventListener('click', () => { for (const c of w.children) c.setAttribute('aria-pressed', String(c === b)); fn(v); this.g.audio.play('ui'); }); w.append(b); } return w; };
     const range = (v, min, max, label, fn) => { const r = el('input', { type: 'range', min, max, step: 0.05, 'aria-label': label }); r.value = v; r.addEventListener('input', () => fn(Number(r.value))); return r; };
-    const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('مسح التقدم', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والحلقات. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
+    const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('امسح تقدمك', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والحلقات. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
     const keys = [['jump', 'قفز'], ['run', 'جري'], ['attack', 'ضرب'], ['heavy', 'ضربة ثقيلة'], ['block', 'صد'], ['dodge', 'دحرجة'], ['pill', 'حبة شفاء'], ['swap', 'بدّل السلاح'], ['fruit', 'قدرة الفاكهة'], ['lock', 'تثبيت'], ['fly', 'طيران'], ['descend', 'نزول'], ['meditate', 'تأمل'], ['interact', 'كلام وفتح'], ['bag', 'الشنطة'], ['map', 'الخريطة']];
     const cap = (c) => c.replace(/^(Key|Digit|Arrow)/, '').replace('Left', ' L').replace('Right', ' R') || '؟';
     const keyBox = el('ul.keys'), draw = () => keyBox.replaceChildren(...keys.map(([a, l]) => { const b = el('button', { type: 'button', title: 'غيّر الزر' }, el('kbd', { dir: 'ltr' }, cap(input.keyOf(a))), l); b.addEventListener('click', () => { draw(); const me = keyBox.children[keys.findIndex((k) => k[0] === a)].firstChild; me.classList.add('wait'); me.firstChild.textContent = '…'; me.blur(); input.capture = (code) => { if (code !== 'Escape' && !/^(Key[WASD]|Digit[1-6])$/.test(code)) { const own = Object.fromEntries(Object.entries({ ...s.keys }).filter(([, v]) => v !== code)); own[a] = code; const loser = input.keys[code]; if (loser && loser !== a) own[loser] = input.keyOf(a); this.g.set('keys', own); input.remap(own); } if (this.g.mode === 'pause') draw(); }; }); return el('li', {}, b); })); draw();
     this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الصعوبة', seg([['easy', 'سهل'], ['normal', 'عادي'], ['hard', 'صعب']], s.diff, (v) => this.g.set('diff', v))), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
-      input.touchMode ? '' : el('div.keybox', {}, el('p', {}, 'اضغط على أي زر عشان تغيّره. الحركة WASD والقوى 1-6 ثابتة.'), keyBox), reset); this.open(box, 'pause'); this.friends();
+      input.touchMode ? '' : el('div.keybox', {}, el('p', {}, 'اضغط على أي زر عشان تغيّره. الحركة WASD والقوى من 1 إلى 6 ثابتة.'), keyBox), reset); this.open(box, 'pause'); this.friends();
   }
-  ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى، وسيف واحد'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. وراء البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }
-  dialogue(speaker, line, last) { this.dialog.classList.add('on'); this.text(this.speaker, speaker); this.text(this.line, line); this.text(this.dialog.lastChild, last ? 'تم' : 'اضغط للمتابعة'); this.line.classList.remove('in'); void this.line.offsetWidth; this.line.classList.add('in'); }
+  ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى في يد وحدة'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. ورا البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }
+  dialogue(speaker, line, last) { this.dialog.classList.add('on'); this.text(this.speaker, speaker); this.text(this.line, line); this.text(this.dialog.lastChild, last ? 'تم' : 'اضغط وكمّل'); this.line.classList.remove('in'); void this.line.offsetWidth; this.line.classList.add('in'); }
   endDialogue() { this.dialog.classList.remove('on'); }
 }

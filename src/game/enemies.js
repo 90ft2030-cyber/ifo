@@ -26,7 +26,7 @@ export class Foe {
     this.poise = this.poiseMax; this.broken = this.boss ? 3.4 : 1.9; this.guarding = false; this.attack = -1;
     const { combat, fx, audio, hud, cam } = this.g, at = { x: this.pos.x, y: this.pos.y + this.height * 0.6, z: this.pos.z };
     combat.cancel(this); fx.ring(at, '#ffd257', 0.3, this.height * 1.6, 0.4, 0.2, 0.9); fx.burst(at, '#ffd257', 24, { speed: 10, size: 0.24, life: 0.5, gravity: 9 });
-    audio.play('shatter'); cam.shake(0.25); hud.number(at, 'انكسر توازنه', 'perfect'); this.onBreak?.();
+    audio.play('shatter'); cam.shake(0.25); hud.number(at, 'انكسر التوازن', 'perfect'); this.onBreak?.();
   }
   tickPoise(dt) {
     this.evade = Math.max(0, this.evade - dt);
@@ -84,7 +84,7 @@ class Enemy extends Foe {
     this.sawSwing = -1; this.shy = 0; this.blocks = 0; this.rage = 0; this.howled = 0; this.elite = null; this.quick = 1; this.pace = 1;
   }
   promote(kind) {
-    this.elite = kind; this.name = `${this.name} ${kind.name}`; this.hp = this.maxHp = Math.round(this.maxHp * kind.hp); this.damage *= kind.dmg; this.qi *= 3;
+    this.elite = kind; this.name = `${this.name} · ${kind.name}`; this.hp = this.maxHp = Math.round(this.maxHp * kind.hp); this.damage *= kind.dmg; this.qi *= 3;
     this.poise = this.poiseMax *= kind.poise; this.quick = kind.wind; this.pace = kind.speed;
     this.model.group.scale.setScalar(1.25); this.height *= 1.25; this.radius *= 1.25;
   }
@@ -197,7 +197,7 @@ class Enemy extends Foe {
     this.howled = 14;
     this.g.combat.after(0.5 * q, () => {
       if (!this.alive || this.broken > 0) return;
-      this.g.audio.play('howl'); F.copy(this.pos).y += 1; this.g.fx.ring(F, '#ff5a45', 0.5, 10, 0.7); this.g.hud.toast('عوى الذئب، والقطيع هاج!');
+      this.g.audio.play('howl'); F.copy(this.pos).y += 1; this.g.fx.ring(F, '#ff5a45', 0.5, 10, 0.7); this.g.hud.toast('الذئب عوى، والقطيع هاج!');
       for (const e of this.g.enemies.live) if (e.pos.distanceTo(this.pos) < 18) { e.rage = 6; if (e.state === 'idle') e.wake(); }
     });
     return 0.8 * q;

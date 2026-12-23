@@ -75,7 +75,7 @@ export class Gear {
   stow(id) { const d = this.d, on = this.id; d.slots = d.slots.filter((x) => x !== id); d.cur = on && on !== id ? d.slots.indexOf(on) + 1 : 0; this.g.persist(); }
   give(id) {
     const w = weapon(id), d = this.d; if (!w) return; if (d.own.includes(id)) { this.coins(60 + w.rarity * 90); return; }
-    d.own.push(id); if (d.slots.length < SLOTS) d.slots.push(id); this.g.audio.play('ring'); this.g.hud.toast(`${w.name}: ${KINDS[w.kind].name} ${RARITY[w.rarity].name}`, 'gold', RARITY[w.rarity].color); this.g.events.saw('weapon', w.rarity); this.g.persist();
+    d.own.push(id); if (d.slots.length < SLOTS) d.slots.push(id); this.g.audio.play('ring'); this.g.hud.toast(`${w.name}: ${KINDS[w.kind].name} · ${RARITY[w.rarity].name}`, 'gold', RARITY[w.rarity].color); this.g.events.saw('weapon', w.rarity); this.g.persist();
   }
   coins(n) { this.d.coins += Math.round(n); this.g.hud.gain(Math.round(n)); }
   /** A weapon of about this rarity that you do not have yet, or null. */

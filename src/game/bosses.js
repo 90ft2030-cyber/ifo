@@ -44,7 +44,7 @@ class Boss extends Foe {
     const want = this.hp > this.maxHp * 0.66 ? 1 : this.hp > this.maxHp * 0.33 ? 2 : 3;
     if (want > this.phase) {
       this.phase = want; this.poise = this.poiseMax; combat.cancel(this); this.t = 1.5; this.busy = 0; this.swingT = 0; audio.play('roar'); cam.shake(0.8); A.copy(this.pos).y += this.height / 2;
-      fx.sphere(A, this.color, 1, 13, 0.7, 0.6); fx.ring(A, '#ffffff', 1, 15, 0.7); fx.pillar(this.pos, this.color, 2, 30, 1.3); fx.burst(A, this.color, 50, { speed: 14, size: 0.45 }); hud.toast(want === 3 ? `${this.name} طلّع كل قوته! ضرباته تتلاحق` : `${this.name} غضب! انتبه من ضرباته الجديدة`, 'boss');
+      fx.sphere(A, this.color, 1, 13, 0.7, 0.6); fx.ring(A, '#ffffff', 1, 15, 0.7); fx.pillar(this.pos, this.color, 2, 30, 1.3); fx.burst(A, this.color, 50, { speed: 14, size: 0.45 }); hud.toast(want === 3 ? `هذي كل قوة ${this.name}! الضربات تتلاحق` : `ثار غضب ${this.name}! انتبه، ضربات جديدة`, 'boss');
     }
     if (this.phase >= 2 && Math.random() < dt * 22) fx.swirl(this.pos, this.color, this.radius * 1.5, this.height, 1, { up: 3, inward: 0.1, size: 0.32 });
 

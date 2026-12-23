@@ -7,19 +7,19 @@ export const RARITY = [
 export const KINDS = {
   sword:     { name: 'سيف',   dur: 1,    mul: 1,    reach: 1,    half: 1,    poise: 1,    line: 'متوازن، يصلح لكل قتال' },
   spear:     { name: 'رمح',   dur: 1.08, mul: 0.98, reach: 1.5,  half: 0.5,  poise: 1.1,  line: 'يوصل بعيد، ويضرب اللي قدامك بس' },
-  sabre:     { name: 'سيف ثقيل', dur: 1.28, mul: 1.36, reach: 1.12, half: 1.15, poise: 1.7, line: 'بطيء، ويكسر التوازن بسرعة' },
+  sabre:     { name: 'بتّار', dur: 1.28, mul: 1.36, reach: 1.12, half: 1.15, poise: 1.7, line: 'ثقيل، ويكسر التوازن بسرعة' },
   gauntlets: { name: 'قفازات', dur: 0.74, mul: 0.72, reach: 0.82, half: 1.1,  poise: 1.05, line: 'ضربات سريعة من قريب' },
   fan:       { name: 'مروحة', dur: 1.02, mul: 0.74, reach: 0.95, half: 1.1,  poise: 0.7,  line: 'ترسل ريح تجرح من بعيد', shot: 15 },
 };
 export const PERKS = {
-  bleed: 'ينزّف', burn: 'يحرق', chill: 'يجمّد لحظات', lifesteal: 'يرجّع لك دم', qi: 'يرجّع مانا', stamina: 'يرجّع تحمّل', crit: 'ضربات حرجة أكثر', guardbreak: 'يكسر التوازن', none: 'بدون خاصية',
+  bleed: 'ينزّف', burn: 'يحرق', chill: 'يجمّد أحيانًا', lifesteal: 'يرجّع لك دم', qi: 'يرجّع مانا', stamina: 'يرجّع تحمّل', crit: 'ضربات حرجة أكثر', guardbreak: 'يكسر التوازن أسرع', none: 'بدون خاصية',
 };
 export const SLOTS = 3, ELIXIRS_PER_STAGE = 2;
 export const pillPrice = (stage) => 30 + stage * 8;
 export const elixirPrice = (stage) => 120 + stage * 90;
 export const coinsFor = (stage, elite, boss) => (boss ? 150 + stage * 70 : (4 + stage * 3) * (elite ? 3 : 1));
 
-export const freshGear = () => ({ kind: null, coins: 0, own: [], slots: [], cur: 0, chests: [], side: {}, done: [], gates: [], letters: [], trials: null, grave: null, elixirs: [0, 0], fruits: [], fruit: null });
+export const freshGear = () => ({ kind: null, coins: 0, own: [], slots: [], cur: 0, chests: [], side: {}, done: [], gates: [], letters: [], trials: null, grave: null, elixirs: [0, 0], fruits: [], fruit: null, eyes: 0 });
 /** Rebuild a stored gear record field by field; anything unknown is dropped. */
 export function cleanGear(g, { weapons, sideQuests, gates, letters, fruits = [] }) {
   const o = freshGear(); if (!g || typeof g !== 'object') return o;
@@ -31,6 +31,7 @@ export function cleanGear(g, { weapons, sideQuests, gates, letters, fruits = [] 
   o.done = pick(g.done, sideQuests); o.gates = pick(g.gates, gates); o.letters = pick(g.letters, letters);
   o.trials = Number.isFinite(g.trials) ? int(g.trials, 99) : null; o.elixirs = Array.isArray(g.elixirs) ? [int(g.elixirs[0], 99), int(g.elixirs[1], 99)] : [0, 0];
   o.fruit = fruits.some((x) => x.id === g.fruit) ? g.fruit : null; o.fruits = o.fruit ? [] : pick(g.fruits, fruits);
+  o.eyes = int(g.eyes, 4);
   const v = g.grave; if (v && Number.isFinite(v.x) && Number.isFinite(v.z) && Math.hypot(v.x, v.z) <= 1000) o.grave = { x: v.x, z: v.z, coins: int(v.coins, 1e9), own: pick(v.own, weapons).filter((id) => !o.own.includes(id)) };
   return o;
 }
