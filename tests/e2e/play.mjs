@@ -360,7 +360,8 @@ await check('a breakthrough brings a trial, and living through it is counted', a
   const { talent } = await t.st(); await t.until(() => { const g = window.__game; g.debug.setHp(1e9); return g.state().trial === null; }); must((await t.st()).talent === talent + 1, 'no reward'); must(!t.errors.length, t.errors[0]); await t.ctx.close();
 });
 await check('keys can be changed', async () => {
-  await L.press('Escape'); await L.p.locator('.keys button', { hasText: 'الشنطة' }).click(); await L.press('n'); await L.press('Escape'); await L.press('n'); await L.until(() => window.__game.state().mode === 'bag'); must(!L.errors.length, L.errors[0]);
+  await L.press('Escape'); await L.p.locator('.keys button', { hasText: 'الشنطة' }).click(); await L.press('n'); await L.press('Escape'); await L.press('n'); await L.until(() => window.__game.state().mode === 'bag'); must(!L.errors.length, L.errors[0]); await L.press('Escape');
+  await L.press('Escape'); await L.p.locator('.keys button', { hasText: 'حبة شفاء' }).click(); await L.press('y'); await L.press('Escape'); await L.frames(3); must((await L.p.locator('.pillslot kbd').first().textContent()) === 'Y', 'the slot still shows the old key');
 });
 }
 if (part('fruit')) {

@@ -33,6 +33,9 @@ const HINTS = {
   fly: { key: 'زر F للطيران على السيف، Space للصعود، C للنزول', touch: 'زر الطيران لسيفك. القفز يرفعك والنزول ينزّلك' },
 };
 const HINT_ORDER = ['move', 'jump', 'interact', 'attack', 'dodge', 'block', 'heavy', 'pill', 'lock', 'meditate', 'power'];
+const cap = (c) => c.replace(/^(Key|Digit|Arrow)/, '').replace('Left', ' L').replace('Right', ' R') || '؟';
+// default key names as the hints write them, so a rebound key shows its new name
+const NAMED = { E: 'interact', J: 'attack', K: 'heavy', L: 'block', R: 'dodge', H: 'pill', Q: 'meditate', F: 'fly', C: 'descend', M: 'map', B: 'bag', T: 'swap', Z: 'fruit', Space: 'jump', Shift: 'run', Tab: 'lock' };
 const BASIC_HINTS = ['move', 'jump', 'interact', 'attack', 'meditate', 'power']; // a save with hints: 1 has seen these; settings.fight says the combat ones were seen too
 
 export class Hud {
@@ -115,7 +118,7 @@ export class Hud {
 
   // ---- onboarding
   did(id) { if (this.seen.has(id)) return; this.seen.add(id); if (this.hintId === id) { this.hintId = null; this.hintT = -1.2; this.cls(this.hintBox, 'on', false); } if (HINT_ORDER.every((h) => this.seen.has(h)) && !this.g.settings.fight) { this.g.save.hints = 1; this.g.set('fight', 1); } }
-  hint(id, force) { if (!force && this.seen.has(id)) return; this.hintId = id; this.hintT = 0; this.text(this.hintBox, HINTS[id][this.g.input.touchMode ? 'touch' : 'key']); this.cls(this.hintBox, 'on', true); }
+  hint(id, force) { if (!force && this.seen.has(id)) return; this.hintId = id; this.hintT = 0; const t = this.g.input.touchMode, own = this.g.settings.keys || {}; this.text(this.hintBox, t ? HINTS[id].touch : HINTS[id].key.replace(/\b[A-Z][a-z]*\b/g, (w) => (own[NAMED[w]] ? cap(own[NAMED[w]]) : w))); this.cls(this.hintBox, 'on', true); }
   /** Name of the heavy move just used. */
   move(name) { const e = this.moveEl; e.textContent = name; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
   /** Lock-on mark, hit counter, slow-time tint, boss posture. */
@@ -172,6 +175,7 @@ export class Hud {
   /** Coins, the weapon in hand, and the clock of a gate or trial. */
   #gear() {
     const { gear, events, save } = this.g, h = gear.held, G = events.gate, T = events.trial; this.text(this.coinVal, num(save.gear.coins)); this.text(this.swapName, KINDS[h.kind].name); this.style(this.swapSlot, '--c', h.color); this.style(this.btn.swap, '--c', h.color); this.cls(this.btn.swap, 'dry', !save.gear.slots.length);
+    this.caps ||= [[this.pillSlot, 'pill'], [this.swapSlot, 'swap'], [this.fruitSlot, 'fruit'], [this.prompt, 'interact']].map(([b, a]) => [b.querySelector('kbd'), a]); for (const [k, a] of this.caps) this.text(k, cap(this.g.input.keyOf(a)));
     const x = this.g.fruit.eaten, cd = Math.ceil(this.g.fruit.cool), secs = cd ? String(cd) : ''; this.cls(this.fruitSlot, 'has', !!x); this.cls(this.btn.fruit, 'has', !!x); if (x) { this.text(this.fruitName, x.name); this.style(this.fruitSlot, '--c', x.color); this.style(this.btn.fruit, '--c', x.color); this.text(this.fruitCd, secs); this.text(this.btn.fruit.lastChild, secs || 'فاكهة'); this.cls(this.btn.fruit, 'dry', cd > 0); this.cls(this.fruitSlot, 'dry', cd > 0); }
     this.cls(this.eventEl, 'on', !!(G || T)); if (G) { this.text(this.evName, `${G.o.d.name} · موجة ${G.wave} من ${G.o.d.waves}`); const s = Math.max(0, Math.ceil(G.t)); this.text(this.evTime, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); this.cls(this.eventEl, 'late', s < 20); } else if (T) { this.text(this.evName, T.T.name); this.text(this.evTime, `${Math.max(0, Math.ceil(T.end - T.t))}`); this.cls(this.eventEl, 'late', false); }
   }
@@ -279,7 +283,6 @@ export class Hud {
     const range = (v, min, max, label, fn) => { const r = el('input', { type: 'range', min, max, step: 0.05, 'aria-label': label }); r.value = v; r.addEventListener('input', () => fn(Number(r.value))); return r; };
     const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('امسح تقدمك', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والحلقات. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
     const keys = [['jump', 'قفز'], ['run', 'جري'], ['attack', 'ضرب'], ['heavy', 'ضربة ثقيلة'], ['block', 'صد'], ['dodge', 'دحرجة'], ['pill', 'حبة شفاء'], ['swap', 'بدّل السلاح'], ['fruit', 'قدرة الفاكهة'], ['lock', 'تثبيت'], ['fly', 'طيران'], ['descend', 'نزول'], ['meditate', 'تأمل'], ['interact', 'كلام وفتح'], ['bag', 'الشنطة'], ['map', 'الخريطة']];
-    const cap = (c) => c.replace(/^(Key|Digit|Arrow)/, '').replace('Left', ' L').replace('Right', ' R') || '؟';
     const keyBox = el('ul.keys'), draw = () => keyBox.replaceChildren(...keys.map(([a, l]) => { const b = el('button', { type: 'button', title: 'غيّر الزر' }, el('kbd', { dir: 'ltr' }, cap(input.keyOf(a))), l); b.addEventListener('click', () => { draw(); const me = keyBox.children[keys.findIndex((k) => k[0] === a)].firstChild; me.classList.add('wait'); me.firstChild.textContent = '…'; me.blur(); input.capture = (code) => { if (code !== 'Escape' && !/^(Key[WASD]|Digit[1-6])$/.test(code)) { const own = Object.fromEntries(Object.entries({ ...s.keys }).filter(([, v]) => v !== code)); own[a] = code; const loser = input.keys[code]; if (loser && loser !== a) own[loser] = input.keyOf(a); this.g.set('keys', own); input.remap(own); } if (this.g.mode === 'pause') draw(); }; }); return el('li', {}, b); })); draw();
     this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الصعوبة', seg([['easy', 'سهل'], ['normal', 'عادي'], ['hard', 'صعب']], s.diff, (v) => this.g.set('diff', v))), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
       input.touchMode ? '' : el('div.keybox', {}, el('p', {}, 'اضغط على أي زر عشان تغيّره. الحركة WASD والقوى من 1 إلى 6 ثابتة.'), keyBox), reset); this.open(box, 'pause'); this.friends();
