@@ -197,7 +197,8 @@ await check('fight: H eats a pill that heals', async () => {
 });
 await check('fight: K alone thrusts, in the air it plunges', async () => {
   await calm(); await down('KeyK'); await f.until(() => window.__game.state().move === 'thrust'); await up('KeyK'); await calm();
-  await f.press('Space'); await f.until(() => !window.__game.state().grounded); await f.press('Space'); const seen = onFrame(f, "s.move === 'plunge'"); // a double jump: from a single one the plunge can last one slow frame await f.p.keyboard.press('KeyK', { delay: 60 }); await seen; await calm();
+  // a double jump: from a single one the plunge can last one slow frame
+  await f.press('Space'); await f.until(() => !window.__game.state().grounded); await f.press('Space'); const seen = onFrame(f, "s.move === 'plunge'"); await f.p.keyboard.press('KeyK', { delay: 60 }); await seen; await calm();
 });
 await check('fight: a second mouse button works while the first is held', async () => {
   await calm(); await f.p.mouse.move(240, 130); await f.p.mouse.down({ button: 'right' }); await f.until(() => window.__game.state().blocking);
