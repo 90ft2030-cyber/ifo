@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { overflow: hidden; background: #e9edea; color: #14100f; font: 500 16px/1.4 'Reem Kufi', 'Segoe UI', Tahoma, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: 0; }
+#load { position: fixed; inset: 0; margin: 0; display: grid; place-content: center; background: #e9edea; font-size: 22px; z-index: 2; transition: opacity .6s; }
+#load.off { opacity: 0; pointer-events: none; }
+header { position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(18px + env(safe-area-inset-right, 0px)); pointer-events: none; transition: color .8s; max-width: calc(100% - 36px); }
+h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); font-weight: 700; line-height: 1.15; }
+header p { margin: 2px 0 0; font-size: 14px; }
+body.red header { color: #ffe9dc; text-shadow: 0 1px 8px #1a0206; }
+nav { position: fixed; inset: auto 0 calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; padding: 0 12px; pointer-events: none; }
+nav div { display: flex; pointer-events: auto; background: #17100f; padding: 4px; gap: 4px; }
+button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: #f6ece0; font: inherit; font-size: 15px; cursor: pointer; white-space: nowrap; }
+button:hover { background: #3a2622; } button[aria-pressed=true] { background: #f6ece0; color: #17100f; } button:focus-visible { outline: 3px solid #ff8a35; outline-offset: -3px; }
+@media (max-width: 420px) { button { padding: 0 10px; font-size: 14px; } }
+@media (max-height: 480px) { header p { display: none; } h1 { font-size: 24px; } }
