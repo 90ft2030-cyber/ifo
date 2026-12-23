@@ -1,7 +1,7 @@
 // Keyboard, mouse and multi-touch folded into one state: held(action), take(action), move, look.
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyF: 'fly', KeyC: 'descend', KeyJ: 'attack', KeyE: 'interact', KeyQ: 'meditate',
+  ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyF: 'fly', KeyC: 'descend', KeyJ: 'attack', KeyK: 'heavy', KeyV: 'heavy', KeyL: 'block', KeyX: 'block', KeyR: 'dodge', KeyH: 'pill', KeyG: 'pill', Tab: 'lock', KeyE: 'interact', KeyQ: 'meditate',
   KeyM: 'map', Escape: 'pause', Enter: 'confirm',
   Digit1: 'p0', Digit2: 'p1', Digit3: 'p2', Digit4: 'p3', Digit5: 'p4', Digit6: 'p5',
 };
@@ -12,6 +12,7 @@ export class Input {
     this.sources = new Map();   // action -> Set of sources holding it
     this.pressed = new Map();   // action -> age of an unconsumed press
     this.lookX = 0; this.lookY = 0; this.zoom = 0;
+    this.mouse = 0;             // mouse button mask already turned into actions
     this.stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 };
     this.look = { id: null, x: 0, y: 0 };
     this.runLock = false;
@@ -70,7 +71,7 @@ export class Input {
   age(dt) { for (const [a, t] of this.pressed) t > 0.4 ? this.pressed.delete(a) : this.pressed.set(a, t + dt); }
 
   clear() {
-    this.sources.clear(); this.pressed.clear();
+    this.sources.clear(); this.pressed.clear(); this.mouse = 0;
     this.lookX = this.lookY = this.zoom = 0;
     this.stick.id = this.look.id = null; this.stick.x = this.stick.y = 0;
     this.onStick?.(this.stick);
@@ -110,9 +111,19 @@ export class Input {
     }
     if (!this.active()) { this.onAction('confirm'); return; }
     if (this.look.id === null) Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY });
-    if (e.button === 0) { this.press('attack', 'mouse'); this.lock(); }
+    this.#buttons(e); this.lock();
+  }
+  /** A second button pressed while one is down only arrives as pointermove, so compare masks. */
+  #buttons(e) {
+    const now = this.active() ? e.buttons : 0, was = this.mouse;
+    this.mouse = now;
+    for (const [bit, a] of [[1, 'attack'], [2, 'block'], [4, 'heavy']]) {
+      if ((now & bit) === (was & bit)) continue;
+      if (now & bit) this.press(a, 'mouse'); else this.release(a, 'mouse');
+    }
   }
   #move(e) {
+    if (e.pointerType === 'mouse' && this.mouse !== e.buttons && (this.mouse || e.target === this.canvas)) this.#buttons(e);
     if (e.pointerType !== 'touch' && document.pointerLockElement === this.canvas) {
       this.lookX += e.movementX * 0.0024 * this.sensitivity;
       this.lookY += e.movementY * 0.0024 * this.sensitivity;
@@ -136,7 +147,7 @@ export class Input {
   #up(e) {
     if (e.pointerId === this.stick.id) { this.stick.id = null; this.stick.x = this.stick.y = 0; this.onStick?.(this.stick); }
     if (e.pointerId === this.look.id && (e.pointerType === 'touch' || e.buttons === 0)) this.look.id = null;
-    if (e.pointerType !== 'touch') this.release('attack', 'mouse');
+    if (e.pointerType !== 'touch') this.#buttons(e);
   }
 
   /** Wire an on-screen button to an action; each finger is tracked on its own. */

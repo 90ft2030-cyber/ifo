@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { createHero } from '../world/models.js';
 import { STAGES, POWERS, POWER_ORDER, BOSSES } from '../data/lore.js';
 import { cleanName } from './save.js';
-import { REALM_COLOR, SWINGS } from './player.js';
+import { REALM_COLOR } from './player.js';
+import { LIGHT } from './moves.js';
+
+const POSES = [LIGHT[0], LIGHT[1], LIGHT[4]].map((m) => m.dur); // how long each animation slot plays on a friend's hero
 
 const BOSS_IDS = Object.keys(BOSSES), RATE = 0.1, FAR = 260, MAX = 12;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), r2 = (n) => Math.round(n * 100) / 100;
@@ -76,7 +79,7 @@ export class Net {
     const aura = demon || d.flags & F.med || (o.flying && d.speed > 30) ? o.color : null; if (aura !== o.aura) { o.aura = aura; o.hero.setAura(aura); }
     const rings = d.rings.join(); if (rings !== o.rings) { o.rings = rings; o.hero.setRings(d.rings.flatMap((n, i) => Array(n).fill(POWERS[POWER_ORDER[i]].color))); }
     const near = g.mode === 'play' && Math.hypot(d.x - g.player.pos.x, d.z - g.player.pos.z) < 120;
-    if (d.swing > was.swing) { o.swingT = 0; if (near) g.fx.slash(o, d.combo, o.color, SWINGS[d.combo].dur * 1.15); }
+    if (d.swing > was.swing) { o.swingT = 0; if (near) g.fx.slash(o, d.combo, o.color, POSES[d.combo] * 1.15); }
     if (d.cast > was.cast && near) this.#show(o, POWERS[d.power].color);
     if (d.dealt > was.dealt || d.kills > was.kills) this.#help(d, d.dealt - was.dealt, d.kills > was.kills);
   }
@@ -105,7 +108,7 @@ export class Net {
     for (const o of this.others.values()) {
       const d = o.d; o.age += dt; const l = Math.min(o.age, 0.25);
       o.pos.x += (d.x + o.vx * l - o.pos.x) * k; o.pos.y += (d.y + o.vy * l - o.pos.y) * k; o.pos.z += (d.z + o.vz * l - o.pos.z) * k; o.yaw = wrap(o.yaw + wrap(d.yaw - o.yaw) * k); o.pivot.rotation.y = o.yaw;
-      if (o.swingT >= 0 && (o.swingT += dt / SWINGS[d.combo].dur) >= 1) o.swingT = -1;
+      if (o.swingT >= 0 && (o.swingT += dt / POSES[d.combo]) >= 1) o.swingT = -1;
       const dead = !!(d.flags & F.dead); o.deadT = dead ? Math.min(1, o.deadT + dt / 0.9) : 0;
       o.pivot.visible = o.pos.distanceTo(eye) < FAR; if (!o.pivot.visible) continue;
       o.hero.update(dt, { speed: o.age > 1 ? 0 : d.speed, grounded: !!(d.flags & F.ground), flying: o.flying, attack: o.swingT, combo: d.combo, hurt: 0, dead: o.deadT, meditating: !!(d.flags & F.med) });

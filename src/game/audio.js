@@ -62,6 +62,12 @@ export class Sound {
       case 'boom': T(95, 28, 0.6, 1, 'sine'); N(700, 70, 0.55, 0.9, 0.5, 0, 'lowpass'); break;
       case 'jump': N(500, 1300, 0.14, 0.22); break;
       case 'jump2': N(700, 2600, 0.24, 0.35, 2); T(440, 880, 0.16, 0.12); break;
+      case 'clang': T(1900 * v, 1300, 0.12, 0.22, 'square'); N(5200, 2400, 0.1, 0.5, 2); break;
+      case 'parry': T(2600, 2300, 0.5, 0.3, 'triangle'); T(3900, 3500, 0.4, 0.14, 'sine'); N(7000, 2500, 0.16, 0.8, 1.2); T(120, 50, 0.2, 0.7); break;
+      case 'dodge': N(600 * v, 2200, 0.2, 0.4, 1.2); break;
+      case 'witch': T(1400, 220, 0.7, 0.3, 'sine'); N(4000, 300, 0.6, 0.4, 2); break;
+      case 'shatter': T(170, 40, 0.35, 0.9, 'triangle'); N(5200, 900, 0.3, 0.8, 0.8); T(980, 420, 0.25, 0.2, 'square'); break;
+      case 'howl': T(300, 620, 0.5, 0.35, 'sawtooth'); T(620, 380, 0.6, 0.3, 'sawtooth', 0.45); break;
       case 'land': T(100, 50, 0.1, 0.4); break;
       case 'splash': N(1500, 350, 0.4, 0.5, 0.6); break;
       case 'fly': N(300, 2500, 0.6, 0.5, 1.5); T(220, 660, 0.5, 0.2, 'triangle'); break;

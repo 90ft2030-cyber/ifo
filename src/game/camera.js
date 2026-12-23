@@ -39,7 +39,12 @@ export class CameraRig {
       if (Math.abs(d) > 0.35) this.yaw = wrap(this.yaw + d * Math.min(1, dt * 2.4));
       this.pitch = damp(this.pitch, Math.max(this.pitch, 0.32), 1.5, dt);
     }
-    const far = this.wantDist + Math.min(1, this.pull) * 4.5 + (player.flying ? 2.2 : 0) + (this.g.bosses.engaged ? 2.2 : 0);
+    const lock = player.lock;
+    if (lock && this.idleLook > 0.35) {
+      const d = wrap(Math.atan2(lock.pos.x - player.pos.x, lock.pos.z - player.pos.z) - this.yaw);
+      this.yaw = wrap(this.yaw + d * (1 - Math.exp(-6 * dt)));
+    }
+    const far = this.wantDist + (lock && !this.g.bosses.engaged ? 0.9 : 0) + Math.min(1, this.pull) * 4.5 + (player.flying ? 2.2 : 0) + (this.g.bosses.engaged ? 2.2 : 0);
     this.dist = damp(this.dist, far, 5, dt);
     const f = this.focus, p = player.pos;
     const grip = player.dash > 0 ? 6 : 22; f.x = damp(f.x, p.x, grip, dt); f.z = damp(f.z, p.z, grip, dt);

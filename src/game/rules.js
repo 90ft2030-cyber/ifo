@@ -53,8 +53,8 @@ export function enemyStats(stage, isBoss = false) {
   const s = clampStage(stage);
   const p = STAGES[s].power;
   return isBoss
-    ? { hp: Math.round(2300 * p * (1 + 0.13 * Math.max(0, s - 5))), damage: Math.round(17 * p * 10) / 10, qi: 60 * (2 * s + 1) }
-    : { hp: Math.round(84 * p), damage: Math.round(10 * p * 10) / 10, qi: Math.round(7.5 * (2 * s + 1)) };
+    ? { hp: Math.round(2400 * p * (1 + 0.13 * Math.max(0, s - 5))), damage: Math.round(18 * p * 10) / 10, qi: 60 * (2 * s + 1) }
+    : { hp: Math.round(150 * p), damage: Math.round(15 * p * 10) / 10, qi: Math.round(12 * (2 * s + 1)) };
 }
 
 export const talentRank = (talent) => ({ rank: Math.floor(talent / 3) + 1, sub: (talent % 3) + 1, name: TALENTS[Math.floor(talent / 3)] });
