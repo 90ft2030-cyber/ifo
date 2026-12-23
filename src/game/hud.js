@@ -5,12 +5,14 @@ import { ICON } from './icons.js';
 import { cleanName } from './save.js';
 import { isAway } from './net.js';
 import { STAMINA } from './moves.js';
+import { TIPS } from '../data/content.js';
+import { KINDS } from '../data/items.js';
 import './hud.css';
 
 const V = new Vector3();
 const num = (n) => Math.round(n).toLocaleString('en-US');
 /** el('div.cls', {props}, ...children). Text always goes in as text nodes. */
-function el(tag, props = {}, ...kids) {
+export function el(tag, props = {}, ...kids) {
   const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
   for (const [k, v] of Object.entries(props)) { if (k === 'icon') e.innerHTML = ICON[v]; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
   e.append(...kids.filter((k) => k !== null && k !== undefined)); return e;
@@ -50,8 +52,8 @@ export class Hud {
 
     this.mini = el('canvas.mini', { width: 176, height: 176 }); this.place = el('div.place'); this.withEl = el('div.with'); this.savedEl = el('div.savedmark', { role: 'status' });
     const btn = (icon, label, action) => { const b = el('button.tool', { type: 'button', icon, title: label, 'aria-label': label }); b.addEventListener('click', () => { this.g.audio.play('ui'); action(); }); return b; };
-    this.corner = el('section.corner', {}, el('div.disc'), el('div.tools', {}, btn('pause', 'إيقاف', () => this.g.togglePause()), btn('map', 'الخريطة', () => this.g.toggleMap())), this.place); this.corner.firstChild.append(this.mini);
-    const badge = el('div.badges', {}, this.savedEl, this.withEl); this.corner.append(badge);
+    this.corner = el('section.corner', {}, el('div.disc'), el('div.tools', {}, btn('pause', 'إيقاف', () => this.g.togglePause()), btn('map', 'الخريطة', () => this.g.toggleMap()), btn('bag', 'الشنطة', () => this.g.toggleBag())), this.place); this.corner.firstChild.append(this.mini);
+    const badge = el('div.badges', {}, this.savedEl, this.withEl); this.corner.append(badge); this.coinEl = el('div.coins', {}, el('span.ic', { icon: 'coin' }), this.coinVal = ltr('0')); this.talentEl.parentNode.append(this.coinEl); this.eventEl = el('section.event', {}, this.evName = el('strong'), this.evTime = ltr(''));
 
     this.qTitle = el('strong'); this.qText = el('p'); this.qArrow = el('i.arrow', { icon: 'arrow' }); this.qDist = ltr('');
     this.quest = el('section.quest', { 'aria-label': 'المهمة' }, el('div.go', {}, this.qArrow, this.qDist), el('div', {}, this.qTitle, this.qText));
@@ -64,17 +66,18 @@ export class Hud {
       b.style.setProperty('--c', d.color); return { id, b, cd, veil };
     });
     this.powerRow = el('nav.powers', { 'aria-label': 'القوى' }, ...this.slots.map((s) => s.b),
-      this.pillSlot = el('button.slot.pillslot', { type: 'button', title: 'حبة شفاء', 'aria-label': 'حبة شفاء' }, el('span.ic', { icon: 'pill' }), this.pillCount = el('b.count', { dir: 'ltr' }), el('kbd', { dir: 'ltr' }, 'H'), el('span.nm', {}, 'شفاء')));
+      this.pillSlot = el('button.slot.pillslot', { type: 'button', title: 'حبة شفاء', 'aria-label': 'حبة شفاء' }, el('span.ic', { icon: 'pill' }), this.pillCount = el('b.count', { dir: 'ltr' }), el('kbd', { dir: 'ltr' }, 'H'), el('span.nm', {}, 'شفاء')),
+      this.swapSlot = el('button.slot.pillslot.swapslot', { type: 'button', title: 'بدّل السلاح', 'aria-label': 'بدّل السلاح' }, el('span.ic', { icon: 'attack' }), el('kbd', { dir: 'ltr' }, 'T'), this.swapName = el('span.nm')));
 
     this.stick = el('div.stick', {}, el('i')); this.btn = {};
     const tb = (id, icon, label) => (this.btn[id] = el(`button.tb.${id}`, { type: 'button', 'aria-label': label }, el('span', { icon }), el('small', {}, label)));
-    this.touch = el('div.touch', {}, this.stick, tb('attack', 'attack', 'ضرب'), tb('jump', 'jump', 'قفز'), tb('fly', 'run', 'جري'), tb('med', 'meditate', 'تأمل'), tb('talk', 'talk', 'كلام'), tb('dodge', 'dodge', 'دحرجة'), tb('pill', 'pill', 'شفاء'), tb('block', 'block', 'صد'), tb('heavy', 'heavy', 'ثقيلة'), tb('lock', 'target', 'تثبيت'));
+    this.touch = el('div.touch', {}, this.stick, tb('attack', 'attack', 'ضرب'), tb('jump', 'jump', 'قفز'), tb('fly', 'run', 'جري'), tb('med', 'meditate', 'تأمل'), tb('talk', 'talk', 'كلام'), tb('dodge', 'dodge', 'دحرجة'), tb('pill', 'pill', 'شفاء'), tb('block', 'block', 'صد'), tb('heavy', 'heavy', 'ثقيلة'), tb('lock', 'target', 'تثبيت'), tb('swap', 'swap', 'السلاح'));
 
-    this.prompt = el('div.prompt', {}, el('kbd', { dir: 'ltr' }, 'E'), el('span', {}, 'كلّم')); this.marker = el('div.marker', {}, el('i'), ltr('')); this.labelBox = el('div.labels'); this.nums = el('div.nums');
+    this.prompt = el('div.prompt', {}, el('kbd', { dir: 'ltr' }, 'E'), this.promptText = el('span', {}, 'كلّم')); this.marker = el('div.marker', {}, el('i'), ltr('')); this.labelBox = el('div.labels'); this.nums = el('div.nums');
     this.lockEl = el('div.lockmark'); this.witchEl = el('div.witch'); this.moveEl = el('div.movename'); this.chainEl = el('div.chain', {}, el('b'), el('span', {}, 'ضربة'));
     for (let i = 0; i < 26; i++) { const n = el('span', { dir: 'rtl' }); this.nums.append(n); this.marks.push(n); } this.nextNum = 0;
-    this.toastBox = el('div.toasts', { role: 'status' }); this.hintBox = el('div.hint'); this.bannerEl = el('div.banner', { role: 'status' }); this.flashEl = el('div.flash'); this.fallen = el('div.fallen', {}, el('b', {}, 'سقطت'), el('p', {}, 'التشي حقك محفوظ. ترجع لأقرب مكان زرته…'));
-    this.hud = el('div.hud', {}, this.witchEl, this.labelBox, this.lockEl, this.chainEl, this.moveEl, this.marker, this.nums, this.status, this.corner, this.quest, this.bossEl, this.powerRow, this.touch, this.prompt, this.hintBox, this.toastBox);
+    this.toastBox = el('div.toasts', { role: 'status' }); this.hintBox = el('div.hint'); this.bannerEl = el('div.banner', { role: 'status' }); this.flashEl = el('div.flash'); this.fallen = el('div.fallen', {}, el('b', {}, 'سقطت'), el('p', {}, '')); this.fallen.lastChild.textContent = '';
+    this.hud = el('div.hud', {}, this.witchEl, this.labelBox, this.lockEl, this.chainEl, this.moveEl, this.marker, this.nums, this.status, this.corner, this.quest, this.eventEl, this.bossEl, this.powerRow, this.touch, this.prompt, this.hintBox, this.toastBox);
     this.speaker = el('strong'); this.line = el('p'); this.dialog = el('section.dialog', { role: 'dialog' }, this.speaker, this.line, el('span.more', {}, 'اضغط للمتابعة')); this.dialog.addEventListener('click', () => this.g.nextLine());
     this.screen = el('div.screen'); this.root.append(this.flashEl, this.hud, this.fallen, this.bannerEl, this.dialog, this.screen);
     this.show(false);
@@ -82,7 +85,7 @@ export class Hud {
   bind(input) {
     this.slots.forEach((s, i) => input.bindButton(s.b, `p${i}`));
     input.bindButton(this.btn.attack, 'attack'); input.bindButton(this.btn.jump, 'jump'); input.bindButton(this.btn.talk, 'interact');
-    for (const a of ['dodge', 'pill', 'block', 'heavy', 'lock']) input.bindButton(this.btn[a], a); input.bindButton(this.pillSlot, 'pill');
+    for (const a of ['dodge', 'pill', 'block', 'heavy', 'lock', 'swap']) input.bindButton(this.btn[a], a); input.bindButton(this.pillSlot, 'pill'); input.bindButton(this.swapSlot, 'swap');
     input.bindButton(this.btn.med, () => (this.g.player.flying ? 'descend' : 'meditate'));
     input.bindButton(this.btn.fly, () => { if (this.g.save.stage >= FLIGHT_STAGE) return 'fly'; input.runLock = !input.runLock; return null; });
     const knob = this.stick.firstChild;
@@ -155,16 +158,22 @@ export class Hud {
       const own = powers.owned(s.id), cd = Math.max(0, powers.cd[s.id] || 0), d = POWERS[s.id]; this.cls(s.b, 'locked', !own); this.cls(s.b, 'dry', own && pl.mana < d.mana * pl.maxMana); this.cls(s.b, 'cooling', cd > 0);
       this.style(s.veil, 'transform', `scaleY(${(cd / d.cooldown).toFixed(2)})`); this.text(s.cd, cd > 0 ? String(Math.ceil(cd)) : '');
     }
-    const npc = quests.npc(); this.cls(this.prompt, 'on', npc && this.g.mode === 'play'); this.cls(this.btn.talk, 'on2', !!npc);
+    this.#gear(); const npc = this.g.focus(); if (npc) { this.text(this.promptText, npc.label); this.text(this.btn.talk.lastChild, npc.label === 'كلّم' ? 'كلام' : 'خذ'); } this.cls(this.prompt, 'on', npc && this.g.mode === 'play'); this.cls(this.btn.talk, 'on2', !!npc);
     if (npc) { V.set(npc.p.x, npc.p.y + 2.5, npc.p.z).project(cam.cam); this.style(this.prompt, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${Math.max(60, (-V.y * 0.5 + 0.5) * innerHeight).toFixed(0)}px) translate(-50%,-100%)`); }
     const canFly = save.stage >= FLIGHT_STAGE, fb = this.btn.fly; if (fb.__m !== canFly) { fb.__m = canFly; fb.firstChild.innerHTML = ICON[canFly ? 'fly' : 'run']; fb.lastChild.textContent = canFly ? 'طيران' : 'جري'; } this.cls(fb, 'lit', canFly ? pl.flying : input.runLock);
     const mb = this.btn.med; if (mb.__m !== pl.flying) { mb.__m = pl.flying; mb.firstChild.innerHTML = ICON[pl.flying ? 'down' : 'meditate']; mb.lastChild.textContent = pl.flying ? 'نزول' : 'تأمل'; }
 
     if (this.bossFoe) { const k = this.bossFoe.hp / this.bossFoe.maxHp; this.style(this.bossFill, 'transform', pct(k, 1)); this.style(this.bossLag, 'transform', pct(k, 1)); }
-    this.#labels(combat); this.#tags(); this.#hints(dt); this.cls(this.fallen, 'on', pl.dead);
+    this.#labels(combat); this.#tags(); this.#hints(dt); if (pl.dead && !this.fell) { const n = this.g.save.gear.grave; this.fallen.lastChild.textContent = `${n ? 'أغراضك طاحت هنا، وتلقاها على الخريطة بالأحمر. ' : 'التشي حقك محفوظ. '}${TIPS[Math.floor(Math.random() * TIPS.length)]}`; } this.fell = pl.dead; this.cls(this.fallen, 'on', pl.dead);
     if (input.move().len > 0.3 && this.hintT > 1.5) this.did('move'); if (!pl.grounded && pl.vel.y > 3) this.did('jump');
     if ((this.mapT -= dt) <= 0) { this.mapT = 0.1; this.#minimap(); }
   }
+  /** Coins, the weapon in hand, and the clock of a gate or trial. */
+  #gear() {
+    const { gear, events, save } = this.g, h = gear.held, G = events.gate, T = events.trial; this.text(this.coinVal, num(save.gear.coins)); this.text(this.swapName, KINDS[h.kind].name); this.style(this.swapSlot, '--c', h.color); this.style(this.btn.swap, '--c', h.color); this.cls(this.btn.swap, 'dry', !save.gear.slots.length);
+    this.cls(this.eventEl, 'on', !!(G || T)); if (G) { this.text(this.evName, `${G.o.d.name} · موجة ${G.wave} من ${G.o.d.waves}`); const s = Math.max(0, Math.ceil(G.t)); this.text(this.evTime, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); this.cls(this.eventEl, 'late', s < 20); } else if (T) { this.text(this.evName, T.T.name); this.text(this.evTime, `${Math.max(0, Math.ceil(T.end - T.t))}`); this.cls(this.eventEl, 'late', false); }
+  }
+  gain(n) { this.coinEl.classList.remove('go'); void this.coinEl.offsetWidth; this.coinEl.classList.add('go'); if (n >= 60) this.toast(`+${num(n)} قطعة ذهب`, 'gold'); }
   #labels() {
     const { enemies, player: pl, cam } = this.g, shown = enemies.live.map((f) => ({ f, d: f.pos.distanceTo(pl.pos) })).filter((o) => o.d < 30).sort((a, b) => a.d - b.d).slice(0, 6), keep = new Set();
     for (const { f, d } of shown) {
@@ -232,6 +241,8 @@ export class Hud {
     if (!this.baked) return; const { player: pl, enemies, quests, bosses } = this.g, c = this.mini.getContext('2d'), S = this.mini.width, view = 340, k = 0.5, z = S / view, R = S / 2; c.fillStyle = '#17324a'; c.fillRect(0, 0, S, S);
     c.imageSmoothingQuality = 'high'; c.drawImage(this.plain, (pl.pos.x - view / 2 + 1000) * k, (pl.pos.z - view / 2 + 1000) * k, view * k, view * k, 0, 0, S, S);
     for (const l of LANDMARKS) { const p = this.g.world.landmarks[l.id].position, x = R + (p.x - pl.pos.x) * z, y = R + (p.z - pl.pos.z) * z; if (Math.hypot(x - R, y - R) < R) this.#dot(c, x, y, 5.5, l.power ? POWERS[l.power].color : '#fff'); }
+    for (const s of this.g.gear.dots) { const x = (s.x - pl.pos.x) * z, y = (s.z - pl.pos.z) * z; if (Math.hypot(x, y) < R) { c.fillStyle = s.rare ? '#c98bff' : '#ffd36b'; c.strokeStyle = '#120d18'; c.lineWidth = 2; c.beginPath(); c.rect(R + x - 4, R + y - 4, 8, 8); c.stroke(); c.fill(); } }
+    for (const s of [...this.g.events.gates.filter((o) => o.wait <= 0), this.g.gear.bundle]) if (s) { let x = (s.x - pl.pos.x) * z, y = (s.z - pl.pos.z) * z; const l = Math.hypot(x, y), m = R - 10; if (l > m) { if (s.d) continue; x *= m / l; y *= m / l; } this.#dot(c, R + x, R + y, 6, s.d ? '#5aa8ff' : '#ff5a5a'); }
     for (const e of enemies.live) this.#dot(c, R + (e.pos.x - pl.pos.x) * z, R + (e.pos.z - pl.pos.z) * z, 3.4, '#ff4a3d'); if (bosses.current?.alive) this.#dot(c, R + (bosses.current.pos.x - pl.pos.x) * z, R + (bosses.current.pos.z - pl.pos.z) * z, 7, '#ff2a2a');
     for (const o of this.g.net.list) { let x = (o.pos.x - pl.pos.x) * z, y = (o.pos.z - pl.pos.z) * z; const l = Math.hypot(x, y), m = R - 9; if (l > m) { x *= m / l; y *= m / l; } this.#dot(c, R + x, R + y, 6, '#5ce08a'); }
     const g = quests.place(); if (g) { let x = (g.position.x - pl.pos.x) * z, y = (g.position.z - pl.pos.z) * z; const l = Math.hypot(x, y), m = R - 14; if (l > m) { x *= m / l; y *= m / l; } this.#dot(c, R + x, R + y, 8, '#ffc83d'); }
@@ -241,30 +252,35 @@ export class Hud {
     const size = 1024, c = el('canvas', { width: size, height: size }), x = c.getContext('2d'), k = size / 2000, { player: pl, world, quests, save } = this.g; if (this.baked) x.drawImage(this.baked, 0, 0);
     const goal = quests.place(); const fs = Math.max(20, Math.round(11.5 * size / Math.min(innerWidth - 32, innerHeight - (innerHeight < 500 ? 40 : 190)))); x.font = `600 ${fs}px system-ui, "Noto Sans Arabic", Tahoma, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl';
     for (const l of LANDMARKS) { const p = world.landmarks[l.id].position, a = (p.x + 1000) * k, b = (p.z + 1000) * k, on = goal?.id === l.id; if (on) this.#dot(x, a, b, 17, '#ffc83d'); this.#dot(x, a, b, 9, l.power ? POWERS[l.power].color : '#fff'); if (!on) continue; const t = l.name.split(':').pop().trim(), half = x.measureText(t).width / 2 + 14, chord = Math.max(0, Math.sqrt(Math.max(0, 512 ** 2 - (b + fs + 16 - 512) ** 2)) - half), side = Math.max(512 - chord, Math.min(512 + chord, a)); x.lineWidth = 6; x.strokeStyle = '#120d18'; x.strokeText(t, side, b + fs + 16); x.fillStyle = '#ffd86b'; x.fillText(t, side, b + fs + 16); }
-    x.lineJoin = 'round'; for (const o of this.g.net.list) { const a = (o.pos.x + 1000) * k, b = (o.pos.z + 1000) * k; this.#dot(x, a, b, 12, '#5ce08a'); x.lineWidth = 6; x.strokeStyle = '#120d18'; x.strokeText(o.d.name, a, b - 20); x.fillStyle = '#5ce08a'; x.fillText(o.d.name, a, b - 20); }
+    x.lineJoin = 'round'; for (const s of this.g.events.gates) { const a = (s.x + 1000) * k, b = (s.z + 1000) * k; this.#dot(x, a, b, 11, save.gear.gates.includes(s.d.id) ? '#5ce08a' : '#5aa8ff'); x.lineWidth = 5; x.strokeStyle = '#120d18'; x.save(); x.direction = 'ltr'; x.font = `800 ${Math.round(fs * 0.8)}px system-ui, sans-serif`; x.strokeText(s.d.rank, a, b - 16); x.fillStyle = '#bfe0ff'; x.fillText(s.d.rank, a, b - 16); x.restore(); } const lost = this.g.gear.bundle; if (lost) this.#dot(x, (lost.x + 1000) * k, (lost.z + 1000) * k, 12, '#ff5a5a');
+    for (const o of this.g.net.list) { const a = (o.pos.x + 1000) * k, b = (o.pos.z + 1000) * k; this.#dot(x, a, b, 12, '#5ce08a'); x.lineWidth = 6; x.strokeStyle = '#120d18'; x.strokeText(o.d.name, a, b - 20); x.fillStyle = '#5ce08a'; x.fillText(o.d.name, a, b - 20); }
     this.#hero(x, (pl.pos.x + 1000) * k, (pl.pos.z + 1000) * k, 20);
-    this.open(el('div.mapbox', {}, el('h2', {}, PLANET.name), c, el('p', {}, quests.current ? `هدفك: ${quests.current.title}` : 'خلّصت القصة. تجول براحتك'), el('ul.legend', {}, ...LANDMARKS.map((l) => { const li = el('li', {}, l.name.split(':').pop().trim()); li.style.setProperty('--c', l.power ? POWERS[l.power].color : '#fff'); return li; })), this.button('رجوع للعب', () => this.g.toggleMap(), 'main')), 'map');
+    this.open(el('div.mapbox', {}, el('h2', {}, PLANET.name), c, el('p', {}, quests.current ? `هدفك: ${quests.current.title}` : 'خلّصت القصة. تجول براحتك'), el('ul.legend', {}, ...LANDMARKS.map((l) => { const li = el('li', {}, l.name.split(':').pop().trim()); li.style.setProperty('--c', l.power ? POWERS[l.power].color : '#fff'); return li; }), ...[['بوابة وحوش', '#5aa8ff'], ['أغراضك الطايحة', '#ff5a5a']].map(([t, c]) => { const li = el('li', {}, t); li.style.setProperty('--c', c); return li; })), this.button('رجوع للعب', () => this.g.toggleMap(), 'main')), 'map');
   }
 
   // ---- full screens
   open(node, kind) { this.screen.className = `screen on ${kind}`; this.screen.replaceChildren(node); }
-  close() { this.screen.className = 'screen'; this.screen.replaceChildren(); }
+  close() { this.g.input.capture = null; this.screen.className = 'screen'; this.screen.replaceChildren(); }
   button(label, fn, cls = '') { const b = el(`button.act${cls ? `.${cls}` : ''}`, { type: 'button' }, label); b.addEventListener('click', () => { this.g.audio.start(); this.g.audio.play('ui'); fn(); }); return b; }
   title(save) {
     const typing = document.activeElement?.matches?.('.name input');
-    const acts = el('div.acts'), start = (fresh) => this.g.begin(fresh);
+    const acts = el('div.acts'), start = (fresh) => (fresh ? this.birth() : this.g.begin(false));
     const first = () => acts.replaceChildren(...(save ? [this.button('كمّل', () => start(false), 'main'), this.button('بداية جديدة', ask)] : [this.button('بداية جديدة', () => start(true), 'main')]));
     const ask = () => acts.replaceChildren(el('p', {}, 'رحلتك القديمة بتنمسح. متأكد؟'), this.button('إيه، ابدأ من جديد', () => start(true), 'danger'), this.button('لا، ارجع', first)); first();
     this.open(el('div.titlebox', {}, el('h1', {}, 'عالم الدمار'), el('p.sub', {}, 'سيف، تشي، وخمسة قبور لحكام ماتوا في الحرب'), acts, save ? el('p.saved', {}, STAGES[save.stage].name, ' · ', QUESTS[save.quest]?.title || 'تجوال حر') : null, el('p.saveline', {}, this.saveLine()), this.nameField()), 'title');
     if (typing) this.screen.querySelector('.name input').focus();
   }
+  /** The one thing you inherit: which weapon your blood is tied to. */
+  birth() { this.open(el('div.panel.birth', {}, el('h2', {}, 'سلاح الدم'), el('p', {}, 'هذا اللي ورثته. يكبر معك وما يطيح منك أبد. اختر نوعه، وما يتغير بعدين.'), ...Object.entries(KINDS).map(([id, k]) => { const b = this.button('', () => this.g.begin(true, id), 'kind'); b.append(el('strong', {}, k.name), el('small', {}, k.line)); return b; }), this.button('رجوع', () => this.title(this.g.has ? this.g.save : null), 'quiet')), 'pause'); }
   pause() {
     const { settings: s, input } = this.g, box = el('div.panel'), row = (l, c) => el('div.row', {}, el('span', {}, l), c), seg = (opts, val, fn) => { const w = el('div.seg', { role: 'group' }); for (const [v, l] of opts) { const b = el('button', { type: 'button', 'aria-pressed': String(v === val) }, l); b.addEventListener('click', () => { for (const c of w.children) c.setAttribute('aria-pressed', String(c === b)); fn(v); this.g.audio.play('ui'); }); w.append(b); } return w; };
     const range = (v, min, max, label, fn) => { const r = el('input', { type: 'range', min, max, step: 0.05, 'aria-label': label }); r.value = v; r.addEventListener('input', () => fn(Number(r.value))); return r; };
     const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('مسح التقدم', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والحلقات. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
-    const keys = [['WASD', 'حركة'], ['Shift', 'جري'], ['Space', 'قفز'], ['J', 'ضرب'], ['K', 'ضربة ثقيلة'], ['L', 'صد'], ['R', 'دحرجة'], ['H', 'حبة شفاء'], ['Tab', 'تثبيت'], ['F', 'طيران'], ['C', 'نزول'], ['Q', 'تأمل'], ['E', 'كلام'], ['1-6', 'القوى'], ['M', 'الخريطة']];
+    const keys = [['jump', 'قفز'], ['run', 'جري'], ['attack', 'ضرب'], ['heavy', 'ضربة ثقيلة'], ['block', 'صد'], ['dodge', 'دحرجة'], ['pill', 'حبة شفاء'], ['swap', 'بدّل السلاح'], ['lock', 'تثبيت'], ['fly', 'طيران'], ['descend', 'نزول'], ['meditate', 'تأمل'], ['interact', 'كلام وفتح'], ['bag', 'الشنطة'], ['map', 'الخريطة']];
+    const cap = (c) => c.replace(/^(Key|Digit|Arrow)/, '').replace('Left', ' L').replace('Right', ' R') || '؟';
+    const keyBox = el('ul.keys'), draw = () => keyBox.replaceChildren(...keys.map(([a, l]) => { const b = el('button', { type: 'button', title: 'غيّر الزر' }, el('kbd', { dir: 'ltr' }, cap(input.keyOf(a))), l); b.addEventListener('click', () => { draw(); const me = keyBox.children[keys.findIndex((k) => k[0] === a)].firstChild; me.classList.add('wait'); me.firstChild.textContent = '…'; me.blur(); input.capture = (code) => { if (code !== 'Escape' && !/^(Key[WASD]|Digit[1-6])$/.test(code)) { const own = Object.fromEntries(Object.entries({ ...s.keys }).filter(([, v]) => v !== code)); own[a] = code; const loser = input.keys[code]; if (loser && loser !== a) own[loser] = input.keyOf(a); this.g.set('keys', own); input.remap(own); } if (this.g.mode === 'pause') draw(); }; }); return el('li', {}, b); })); draw();
     this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الصعوبة', seg([['easy', 'سهل'], ['normal', 'عادي'], ['hard', 'صعب']], s.diff, (v) => this.g.set('diff', v))), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
-      input.touchMode ? '' : el('ul.keys', {}, ...keys.map(([k, l]) => el('li', {}, el('kbd', { dir: 'ltr' }, k), l))), reset); this.open(box, 'pause'); this.friends();
+      input.touchMode ? '' : el('div.keybox', {}, el('p', {}, 'اضغط على أي زر عشان تغيّره. الحركة WASD والقوى 1-6 ثابتة.'), keyBox), reset); this.open(box, 'pause'); this.friends();
   }
   ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى، وسيف واحد'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. وراء البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }
   dialogue(speaker, line, last) { this.dialog.classList.add('on'); this.text(this.speaker, speaker); this.text(this.line, line); this.text(this.dialog.lastChild, last ? 'تم' : 'اضغط للمتابعة'); this.line.classList.remove('in'); void this.line.offsetWidth; this.line.classList.add('in'); }

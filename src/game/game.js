@@ -19,6 +19,9 @@ import { Quests } from './quests.js';
 import { Hud } from './hud.js';
 import { Cloud } from './cloud.js';
 import { Net } from './net.js';
+import { Gear } from './gear.js';
+import { Events } from './events.js';
+import { Bag } from './bag.js';
 
 const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
 const STEP = 1 / 45;
@@ -34,10 +37,11 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 2600);
     this.root = new THREE.Group();
     this.input = new Input(canvas, { onAction: (a) => this.#action(a), onTouch: () => this.hud.setTouch(true), onLockLost: () => { if (this.mode === 'play') this.togglePause(); } });
-    this.input.touchMode = touch; this.input.sensitivity = this.settings.sensitivity; this.input.active = () => this.mode === 'play';
+    this.input.touchMode = touch; this.input.sensitivity = this.settings.sensitivity; this.input.remap(this.settings.keys); this.input.active = () => this.mode === 'play';
     this.cam = new CameraRig(this, this.camera);
     this.#buildWorld();
     this.fx = new Fx(this); this.combat = new Combat(this); this.hud = new Hud(this); this.hud.setTouch(touch); this.hud.bind(this.input);
+    this.gear = new Gear(this); this.events = new Events(this); this.bag = new Bag(this);
     this.player = new Player(this); this.powers = new Powers(this); this.enemies = new Enemies(this); this.bosses = new Bosses(this); this.progression = new Progression(this); this.quests = new Quests(this); this.net = new Net(this);
     this.cloud = new Cloud({ onFound: (s) => this.#found(s), onState: () => this.#cloudState(), onSaved: () => this.hud.saved() });
     this.hud.bakeMap(); this.#enter(); this.hud.title(stored); this.cloud.start(); this.net.start();
@@ -63,21 +67,21 @@ export class Game {
     pl.hp = pl.maxHp * (save.hp || 1); pl.mana = pl.maxMana * (save.mana ?? 1); pl.refresh();
     for (const id of save.bosses) if (id === 'gate') world.setGateOpen(true); else world.setTombCleared(id);
     if (!save.bosses.includes('gate')) world.setGateOpen(false);
-    this.progression.buildCrystals();
+    this.progression.buildCrystals(); this.events.close(false); this.events.trial = null; this.gear.build(); this.events.build();
     const s = save.pos || [world.spawnPoint.x, world.spawnPoint.z]; pl.place(s[0], s[1]);
     const g = this.quests.place(); if (g) { this.cam.yaw = pl.yaw = Math.atan2(g.position.x - pl.pos.x, g.position.z - pl.pos.z); }
     this.cam.snap();
   }
 
   // ---- modes: title | play | pause | map | dialogue | ending
-  begin(fresh) {
+  begin(fresh, kind = null) {
     this.cloud.claim(); this.asked = fresh && this.cloud.state === 'on'; // a new game chosen with the account save in view
-    if (fresh) this.#use({ ...freshSave(), rev: this.save.rev + 1 });
+    if (fresh) { this.#use({ ...freshSave(), rev: this.save.rev + 1 }); this.save.gear.kind = kind; }
     this.startRev = this.save.rev; this.hud.close(); this.hud.show(true); this.mode = 'play'; this.net.inWorld = true; this.persist(true); this.input.clear(); this.input.unlock(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
   /** Swap in another save: from the account, or a fresh one. */
   #use(save) {
-    const undo = this.save.bosses.some((b) => !save.bosses.includes(b)); this.save = save; this.has = !save.blank; this.settings.name ||= save.name; save.stage = stageForQi(save.qi); this.hud.seen.clear();
+    this.events.gate = null; const undo = this.save.bosses.some((b) => !save.bosses.includes(b)); this.save = save; this.has = !save.blank; this.settings.name ||= save.name; save.stage = stageForQi(save.qi); this.hud.seen.clear();
     if (undo) this.#swapWorld(); this.#enter();
   }
   /** The account answered with its copy (or null). The further save wins; never replace a running game without asking. */
@@ -95,9 +99,12 @@ export class Game {
   #pauseIfPlaying() { if (this.mode === 'play') this.togglePause(); }
   togglePause() {
     if (this.mode === 'play') { this.mode = 'pause'; this.input.clear(); this.input.unlock(); this.persist(true); this.hud.pause(); }
-    else if (this.mode === 'pause') this.#resume(); else if (this.mode === 'map') this.toggleMap();
+    else if (this.mode === 'pause' || this.mode === 'bag') this.#resume(); else if (this.mode === 'map') this.toggleMap();
   }
   toggleMap() { if (this.mode === 'play') { this.mode = 'map'; this.input.clear(); this.input.unlock(); this.hud.mapScreen(); } else if (this.mode === 'map') this.#resume(); }
+  toggleBag(tab) { if (this.mode === 'play') { this.mode = 'bag'; this.input.clear(); this.input.unlock(); this.bag.open(tab); } else if (this.mode === 'bag') this.#resume(); }
+  /** The nearest thing the talk button would use. */
+  focus() { const n = this.quests.npc(); if (n) return { p: n.p, label: 'كلّم', act: () => this.quests.talk(n.id) }; const p = this.player; return p.dead ? null : this.gear.near(p.pos) || this.events.near(p.pos); }
   #resume() { this.hud.close(); this.mode = 'play'; this.input.clear(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
   openDialogue(speaker, lines, done) { this.talk = { speaker, lines, i: 0, done }; this.mode = 'dialogue'; this.input.clear(); this.audio.play('talk'); this.hud.dialogue(speaker, lines[0], lines.length === 1); }
   nextLine() {
@@ -113,18 +120,19 @@ export class Game {
   #action(a) {
     if (a === 'pause') { if (this.mode === 'ending') this.closeEnding(); else if (this.mode === 'dialogue') this.nextLine(); else this.togglePause(); return true; }
     if (a === 'map') { this.toggleMap(); return true; }
+    if (a === 'bag') { this.toggleBag(); return true; }
     if (this.mode === 'dialogue') { if (['interact', 'confirm', 'attack', 'jump'].includes(a)) this.nextLine(); return true; }
     if (this.mode !== 'play') return true;
-    if (a === 'interact') { const n = this.quests.npc(); if (n) this.quests.talk(n.id); return true; }
+    if (a === 'interact') { this.focus()?.act(); return true; }
     return false;
   }
 
-  set(k, v) { this.settings[k] = v; storeSettings(this.settings); if (k === 'sensitivity') this.input.sensitivity = v; else this.audio.apply(); }
+  set(k, v) { this.settings[k] = v; storeSettings(this.settings); if (k === 'sensitivity') this.input.sensitivity = v; else if (k !== 'keys') this.audio.apply(); }
   setQuality(q) { if (q === this.settings.quality) return; this.set('quality', q); this.scale = 1; this.#swapWorld(); this.persist(); this.#resize(); }
   #swapWorld() {
     const old = this.scene; this.combat?.clear(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.root.removeFromParent();
     old.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isLight) o.dispose?.(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) u.value.dispose(); m.dispose(); } });
-    this.renderer.renderLists.dispose(); this.#buildWorld(); this.fx.points.removeFromParent(); this.fx = new Fx(this); this.progression.buildCrystals(); this.hud.bakeMap();
+    this.renderer.renderLists.dispose(); this.#buildWorld(); this.fx.points.removeFromParent(); this.fx = new Fx(this); this.events.close(false); this.progression.buildCrystals(); this.gear.build(); this.events.build(); this.hud.bakeMap();
     for (const id of this.save.bosses) if (id === 'gate') this.world.setGateOpen(true); else this.world.setTombCleared(id);
   }
   #resize() {
@@ -159,13 +167,13 @@ export class Game {
       if ((this.saveT += real) > 4) { this.saveT = 0; this.persist(); }
       this.#adapt(raw);
     } else if (this.mode === 'title') { cam.orbit(this.time, this.world.landmarks.village.position); pl.pivot.visible = true; }
-    if (this.mode !== 'pause' && this.mode !== 'map') this.world.update(real, this.time, this.mode === 'title' ? this.world.landmarks.village.position : pl.pos);
+    if (!['pause', 'map', 'bag'].includes(this.mode)) this.world.update(real, this.time, this.mode === 'title' ? this.world.landmarks.village.position : pl.pos);
     this.net.update(real); this.camera.updateMatrixWorld(); if (this.mode === 'play' || this.mode === 'dialogue') this.hud.update(real);
     this.audio.update(this.bosses.engaged && this.mode === 'play'); this.renderer.render(this.scene, this.camera);
   }
   #step(dt) {
     this.player.update(dt, this.input); if (!this.player.dead) this.powers.update(dt, this.input);
-    this.enemies.update(dt); this.bosses.update(dt); this.combat.update(dt); this.progression.update(dt, this.time); this.quests.update(dt); this.fx.update(dt);
+    this.enemies.update(dt); this.bosses.update(dt); this.combat.update(dt); this.progression.update(dt, this.time); this.quests.update(dt); this.gear.update(dt); this.events.update(dt, this.time); this.fx.update(dt);
     if (this.player.dead && this.player.deadT > 2.8) this.#respawn();
   }
   /** Drop internal resolution step by step when a device cannot keep up. */
@@ -181,13 +189,14 @@ export class Game {
   state() {
     const { player: p, save } = this, q = QUESTS[save.quest];
     return { x: p.pos.x, y: p.pos.y, z: p.pos.z, hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.round(p.mana), maxMana: p.maxMana, qi: save.qi, stage: save.stage, stageName: STAGES[save.stage].name, talent: save.talent, powers: [...save.powers], rings: { ...save.rings }, flying: p.flying, questId: q ? q.id : null, continent: this.world.continentAt(p.pos.x, p.pos.z), enemies: this.enemies.live.length, paused: ['title', 'pause', 'map'].includes(this.mode), ended: save.ended, fps: Math.round(this.fps),
+      coins: save.gear.coins, weapon: this.gear.held.id, own: [...save.gear.own], gate: this.events.gate ? this.events.gate.wave : null, trial: this.events.trial?.T.kind || null, side: save.gear.done.length, grave: !!save.gear.grave, focus: this.focus()?.label || null,
       mode: this.mode, stamina: Math.round(p.stamina), roll: p.roll, blocking: p.blocking, move: p.swing >= 0 ? p.move.id || `light${p.combo}` : null, pills: p.pills, lock: p.lock?.name || null, witch: this.combat.witch, dead: p.dead, meditating: p.meditating, grounded: p.grounded, swimming: p.swimming, bosses: [...save.bosses], boss: this.bosses.current ? { id: this.bosses.current.id, hp: this.bosses.current.hp, maxHp: this.bosses.current.maxHp, engaged: this.bosses.current.engaged, phase: this.bosses.current.phase } : null, friends: this.net.list.map((o) => ({ name: o.d.name, x: o.pos.x, y: o.pos.y, z: o.pos.z, stage: o.d.stage })), cloud: this.cloud.state, room: this.net.state, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
   }
   debug() {
     return {
       teleport: (x, z) => { this.player.flying = false; this.player.place(x, z); }, giveQi: (n) => this.progression.gainQi(n), unlockPower: (id) => this.progression.unlock(id), killBoss: (id) => this.killBoss(id),
       setHp: (n) => { this.player.hp = Math.min(n, this.player.maxHp); if (n <= 0) this.player.die(); }, completeQuest: () => this.quests.force(),
-      foe: (id, ahead, stage = 0) => { const p = this.player, e = this.enemies.spawn(id, p.pos.x + Math.sin(p.yaw) * ahead, p.pos.z + Math.cos(p.yaw) * ahead, stage); return e.name; }, clearFoes: () => this.enemies.clear(), foes: () => Object.keys(ENEMIES),
+      foe: (id, ahead, stage = 0) => { const p = this.player, e = this.enemies.spawn(id, p.pos.x + Math.sin(p.yaw) * ahead, p.pos.z + Math.cos(p.yaw) * ahead, stage); return e.name; }, clearFoes: () => this.enemies.clear(), give: (id) => this.gear.give(id), coins: (n) => this.gear.coins(n), chest: (i) => { const c = this.gear.chests[i]; return { x: c.x, z: c.z }; }, gateAt: (i) => { const c = this.events.gates[i]; return { x: c.x, z: c.z }; }, slay: () => { for (const e of [...this.enemies.live]) if (e.alive) { e.hp = 0; e.die(); } }, noTrials: () => { this.save.gear.trials = 99; }, trialsFrom: (n) => { this.save.gear.trials = n; }, calm: () => { this.events.calm = 99; }, foes: () => Object.keys(ENEMIES),
       hitMe: (n) => { const p = this.player; return p.hit(n, { x: p.pos.x + Math.sin(p.yaw) * 2, z: p.pos.z + Math.cos(p.yaw) * 2 }); },
       lair: (id) => { const p = this.bosses.spot(id); return { x: p.x, z: p.z }; }, hurtBoss: (k) => { const b = this.bosses.current; this.combat.strike(b, b.maxHp * k / this.player.power() * 1.1); },
     };

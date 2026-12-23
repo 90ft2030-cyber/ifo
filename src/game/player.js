@@ -91,7 +91,7 @@ export class Player {
     if (this.dead) return;
     this.hp = 0; this.dead = true; this.deadT = 0; this.flying = false; this.meditating = false; this.swing = this.roll = -1; this.blocking = false; this.lock = null; this.vel.x = this.vel.z = 0;
     if (this.demon > 0) { this.demon = 0; this.hero.setDemonForm(false); }
-    this.g.audio.play('death'); this.g.onDeath();
+    this.g.audio.play('death'); this.g.gear.drop(); this.g.onDeath();
   }
 
   update(dt, input) {
@@ -110,7 +110,8 @@ export class Player {
     const m = input.move(), f = cam.forward();
     let wx = f.x * m.y - f.z * m.x, wz = f.z * m.y + f.x * m.x;   // right = (-cos, sin)
     if (this.stamT <= 0) this.stamina = Math.min(STAMINA.max, this.stamina + STAMINA.regen * (this.blocking ? 0.35 : 1) * dt);
-    if (input.take('fly')) this.toggleFly();
+    if (input.take('fly')) { if (g.events.gate) g.hud.toast('ما تقدر تطير داخل البوابة', 'deny'); else this.toggleFly(); }
+    if (input.take('swap')) g.gear.swap();
     this.#lockOn(input);
     this.#meditate(dt, input, m.len);
     if (this.meditating) { wx = wz = 0; }
@@ -313,14 +314,14 @@ export class Player {
     } else if ((input.peek('attack') || input.held('attack')) && !this.blocking) {
       input.take('attack', 1); s = this.afterRoll > 0 && this.grounded ? DASHCUT : { ...LIGHT[this.combo], light: true };
     } else return;
-    this.move = s; this.swing = 0; this.struck = 0; this.swingId++; this.blocking = false; this.afterRoll = 0;
+    s = g.gear.style(s); this.move = s; this.swing = 0; this.struck = 0; this.swingId++; this.blocking = false; this.afterRoll = 0;
     g.net?.swing(s.pose); g.hud.did('attack'); g.audio.play(`swing${s.pose}`);
     if (s.id === 'plunge') { this.vel.x *= 0.4; this.vel.z *= 0.4; return; }
 
     const locked = this.lock && Math.hypot(this.lock.pos.x - this.pos.x, this.lock.pos.z - this.pos.z) < 9 ? this.lock : null;
-    const t = locked || g.combat.nearest(this.pos, this.flying ? 9 : s.lunge ? 8 : 5.5, this.yaw, 1.7) || g.combat.nearest(this.pos, 2.6);
+    const t = locked || g.combat.nearest(this.pos, this.flying ? 9 : s.shot || (s.lunge ? 8 : 5.5) * Math.max(1, s.reach / 3), this.yaw, s.shot ? 0.9 : 1.7) || g.combat.nearest(this.pos, 2.6);
     if (t) {
-      const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, gap = d - t.radius - 1.3;
+      const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, gap = s.shot ? 0 : d - t.radius - Math.max(1.3, s.reach * 0.45);
       this.face(Math.atan2(dx, dz), s.dur); if (s.lunge) this.yaw = Math.atan2(dx, dz);
       if (gap > 0) { const v = Math.min(15, gap * 9); this.vel.x = dx / d * v; this.vel.z = dz / d * v; if (this.flying) this.vel.y = Math.max(-14, Math.min(14, (t.pos.y + t.height * 0.4 - this.pos.y - 0.6) * 6)); }
     } else if (!this.flying) { const v = Math.max(this.speed, 4.5); this.vel.x = Math.sin(this.yaw) * v; this.vel.z = Math.cos(this.yaw) * v; }
@@ -330,21 +331,23 @@ export class Player {
   }
   #blast(s, x, z) {
     const g = this.g, at = { x, y: this.pos.y + 0.3, z };
-    g.combat.blast(x, z, this.pos.y + 0.5, s.blast, s.mul, { knock: 11, up: 6, color: this.color, stop: 0.1, heavy: true, poise: s.poise });
+    g.combat.blast(x, z, this.pos.y + 0.5, s.blast, s.mul, { weapon: true, knock: 11, up: 6, color: this.color, stop: 0.1, heavy: true, poise: s.poise });
     g.fx.ring(at, this.color, 0.4, s.blast * 1.2, 0.4); g.fx.ring(at, '#ffffff', 0.2, s.blast * 0.8, 0.28);
     g.fx.burst(at, '#c9a878', 30, { speed: 10, up: 7, gravity: 18, size: 0.42, life: 0.7 }); g.fx.burst(at, this.color, 18, { speed: 12, size: 0.3, life: 0.5 });
     g.cam.shake(0.45); g.audio.play('boom');
   }
   #land(s) {
     if (s.blast) { this.#blast(s, this.pos.x + Math.sin(this.yaw) * 2, this.pos.z + Math.cos(this.yaw) * 2); return; }
-    const g = this.g, reach = s.reach * (this.demon > 0 ? 1.3 : 1);
+    const g = this.g, reach = s.reach * (this.demon > 0 ? 1.3 : 1); let hit = false;
+    if (s.shot) for (let i = 1; i < 12; i++) g.combat.after(i * 0.012, () => g.fx.emit(this.pos.x + Math.sin(this.yaw) * i * s.shot / 12, this.pos.y + 1.1, this.pos.z + Math.cos(this.yaw) * i * s.shot / 12, 0, 0.3, 0, g.gear.held.color, 0.5, 0.3));
     for (const f of [...g.combat.foes()]) {
       const dx = f.pos.x - this.pos.x, dz = f.pos.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d - f.radius > reach || this.pos.y > f.pos.y + f.height + 2 || this.pos.y + 3 < f.pos.y) continue;
       if (d > 1.4 + f.radius && Math.abs(wrap(Math.atan2(dx, dz) - this.yaw)) > s.half) continue;
-      g.combat.strike(f, s.mul, { knock: s.knock || 2.5, up: s.up || 0, color: this.color, stop: s.heavy ? 0.085 : 0.04, heavy: !!s.heavy, light: !s.heavy, poise: s.poise });
+      hit = true; g.combat.strike(f, s.mul, { weapon: true, knock: s.knock || 2.5, up: s.up || 0, color: this.color, stop: s.heavy ? 0.085 : 0.04, heavy: !!s.heavy, light: !s.heavy, poise: s.poise });
       this.mana = Math.min(this.maxMana, this.mana + this.maxMana * 0.01);
     }
+    if (s.shot && !hit) { const f = g.combat.nearest(this.pos, s.shot, this.yaw, 0.3); if (f) g.combat.strike(f, s.mul, { weapon: true, knock: 2, color: g.gear.held.color, stop: 0.03, light: true, poise: s.poise }); }
   }
   /** Whole-body motion on top of the skeleton: tumble, spin, leap. */
   #pose() {
@@ -367,6 +370,6 @@ export class Player {
     this.#aura(dt); this.#pose();
     this.pivot.rotation.set(this.lean, this.yaw, this.bank);
     this.hero.update(dt, { speed: this.speed, grounded: this.grounded || this.swimming, flying: this.flying, attack: this.swing >= 0 ? (this.move.id === 'plunge' ? 0.45 : Math.min(1, this.swing)) : this.blocking ? 0.3 : -1, combo: this.swing >= 0 ? this.move.pose : 1, hurt: this.hurt, dead: this.dead ? Math.min(1, this.deadT / 0.9) : 0, meditating: this.meditating || (this.roll >= 0 && this.roll < ROLL.time * 0.75) });
-    this.pivot.visible = !(this.g.cam.clear < 1.4);
+    this.g.gear.pose(); this.pivot.visible = !(this.g.cam.clear < 1.4);
   }
 }

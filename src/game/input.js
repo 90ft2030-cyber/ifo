@@ -1,8 +1,8 @@
 // Keyboard, mouse and multi-touch folded into one state: held(action), take(action), move, look.
-const KEYS = {
+export const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'run', ShiftRight: 'run', Space: 'jump', KeyF: 'fly', KeyC: 'descend', KeyJ: 'attack', KeyK: 'heavy', KeyV: 'heavy', KeyL: 'block', KeyX: 'block', KeyR: 'dodge', KeyH: 'pill', KeyG: 'pill', Tab: 'lock', KeyE: 'interact', KeyQ: 'meditate',
-  KeyM: 'map', Escape: 'pause', Enter: 'confirm',
+  KeyM: 'map', KeyB: 'bag', KeyI: 'bag', KeyT: 'swap', Escape: 'pause', Enter: 'confirm',
   Digit1: 'p0', Digit2: 'p1', Digit3: 'p2', Digit4: 'p3', Digit5: 'p4', Digit6: 'p5',
 };
 // Buttons come from mousedown/mouseup, one event each. The `buttons` mask of a pointermove can read 0 under
@@ -11,7 +11,7 @@ const MOUSE = ['attack', 'heavy', 'block'];
 
 export class Input {
   constructor(canvas, { onAction, onTouch, onLockLost }) {
-    this.canvas = canvas;
+    this.canvas = canvas; this.keys = { ...KEYS }; this.capture = null; // capture: the next key goes to a rebinding, not to the game
     this.sources = new Map();   // action -> Set of sources holding it
     this.pressed = new Map();   // action -> age of an unconsumed press
     this.lookX = 0; this.lookY = 0; this.zoom = 0;
@@ -30,14 +30,15 @@ export class Input {
 
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const a = KEYS[e.code];
+      if (this.capture) { e.preventDefault(); const f = this.capture; this.capture = null; f(e.code); return; }
+      const a = this.keys[e.code];
       if (!a) return;
       const inField = !this.active() && e.target instanceof Element && e.target.closest('input,select,button');
-      if (inField && !['pause', 'map'].includes(a)) return;
+      if (inField && !['pause', 'map', 'bag'].includes(a)) return;
       e.preventDefault();
       if (!e.repeat) this.press(a, e.code);
     });
-    addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.release(a, e.code); });
+    addEventListener('keyup', (e) => { const a = this.keys[e.code]; if (a) this.release(a, e.code); });
     addEventListener('blur', () => this.clear());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
     addEventListener('contextmenu', (e) => e.preventDefault());
@@ -55,6 +56,10 @@ export class Input {
     });
     document.addEventListener('pointerlockerror', () => { this.lockBroken = true; this.lockWanted = false; });
   }
+
+  /** Apply the player's own keys on top of the defaults: {action: code}. */
+  remap(own) { this.keys = { ...KEYS }; for (const [a, code] of Object.entries(own || {})) { if (typeof code !== 'string' || !Object.values(KEYS).includes(a)) continue; for (const k of Object.keys(this.keys)) if (this.keys[k] === a) delete this.keys[k]; this.keys[code] = a; } }
+  keyOf(a) { return Object.keys(this.keys).find((k) => this.keys[k] === a) || ''; }
 
   press(a, src) {
     let set = this.sources.get(a);

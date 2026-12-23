@@ -268,7 +268,7 @@ export class Enemies {
   }
   update(dt) {
     const pl = this.g.player;
-    if ((this.t -= dt) <= 0) { this.t = this.live.length < 4 ? 0.7 : 2.4; if (this.live.length < this.cap && !pl.dead && !this.g.bosses.engaged) this.#trySpawn(); }
+    if ((this.t -= dt) <= 0) { this.t = this.live.length < 4 ? 0.7 : 2.4; if (this.live.length < this.cap && !pl.dead && !this.g.bosses.engaged && !this.g.events.gate && !this.g.events.trial) this.#trySpawn(); }
     for (const e of [...this.live]) {
       if (e.alive) { e.update(dt); if (Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z) > 95) { this.g.combat.cancel(e); this.live.splice(this.live.indexOf(e), 1); this.#store(e); } }
       else { this.live.splice(this.live.indexOf(e), 1); this.dying.push(e); e.attack = -1; }

@@ -28,7 +28,7 @@ export class Combat {
   }
 
   /** Player hits a foe. */
-  strike(foe, amount, { from = this.g.player.pos, knock = 4, up = 0, color = '#ffffff', stop = 0, heavy = false, sound = true, light = false, poise = heavy ? 30 : 10 } = {}) {
+  strike(foe, amount, { from = this.g.player.pos, knock = 4, up = 0, color = '#ffffff', stop = 0, heavy = false, sound = true, light = false, weapon = false, poise = heavy ? 30 : 10 } = {}) {
     if (!foe.alive) return;
     const g = this.g, pl = g.player;
     if (foe.evade > 0) { g.hud.number(A.set(foe.pos.x, foe.pos.y + foe.height, foe.pos.z), 'تفادى', 'miss'); return; }
@@ -39,7 +39,7 @@ export class Combat {
     }
     if (foe.broken > 0) amount *= 1.5;
     this.chain = this.chainT > 0 ? this.chain + 1 : 1; this.chainT = 2.4;
-    const crit = Math.random() < 0.12;
+    const crit = Math.random() < 0.12 + (weapon ? g.gear.crit : 0);
     const dmg = Math.max(1, Math.round(amount * pl.power() * (0.93 + Math.random() * 0.14) * (crit ? 1.6 : 1)));
     if (foe.boss) g.net?.hitBoss(foe, Math.min(dmg, foe.hp));
     foe.hp -= dmg;
@@ -52,6 +52,7 @@ export class Combat {
     this.stop = Math.max(this.stop, stop * (crit ? 1.4 : 1)); g.cam.shake(stop * 3.2 + (crit ? 0.1 : 0));
     const dx = foe.pos.x - from.x, dz = foe.pos.z - from.z, l = Math.hypot(dx, dz) || 1;
     foe.hurtBy(dmg, dx / l * knock, up, dz / l * knock, poise);
+    if (weapon && foe.alive) g.gear.onHit(foe, dmg);
   }
   blast(x, z, y, r, amount, o = {}) {
     let n = 0;

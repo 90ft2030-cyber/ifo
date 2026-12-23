@@ -4,3 +4,4 @@ import './rules.test.js';
 import './lore.test.js';
 import './game.test.js';
 import './online.test.js';
+import './gear.test.js';

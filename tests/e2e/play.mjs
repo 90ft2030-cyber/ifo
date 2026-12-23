@@ -57,7 +57,7 @@ async function open({ width = 480, height = 270, touch = false, save = null, onl
     press: async (key) => { await p.keyboard.press(key, { delay: 60 }); await g.frames(2); },
     async load() { await p.goto(URL_); await g.ready(); },
     async ready() { await g.until(() => window.__game?.ready); },
-    async start(name) { await p.getByRole('button', { name, exact: true }).click(); await g.until(() => window.__game.state().mode === 'play'); },
+    async start(name) { await p.getByRole('button', { name, exact: true }).click(); if (name === 'بداية جديدة') await p.locator('.act.kind').first().click(); await g.until(() => window.__game.state().mode === 'play'); await g.debug('noTrials'); },
     async reload() { await p.reload(); await g.ready(); },
   };
   return g;
@@ -248,7 +248,7 @@ await check('runs inside a sandboxed iframe without storage', async () => {
   const g = await open();
   try {
     await g.p.goto(`${URL_}frame`); const f = g.p.frameLocator('iframe');
-    await f.getByRole('button', { name: 'بداية جديدة' }).click({ timeout: T }); await f.locator('.status').waitFor({ timeout: T });
+    await f.getByRole('button', { name: 'بداية جديدة' }).click({ timeout: T }); await f.locator('.act.kind').first().click(); await f.locator('.status').waitFor({ timeout: T });
     must(!g.errors.length, g.errors[0]);
   } finally { await g.ctx.close(); }
 });
@@ -260,7 +260,7 @@ const m = await open({ width: 390, height: 844, touch: true });
 const cdp = await m.ctx.newCDPSession(m.p);
 const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
 await check('touch: tap new game', async () => {
-  await m.load(); await m.p.getByRole('button', { name: 'بداية جديدة' }).tap(); await m.until(() => window.__game.state().mode === 'play');
+  await m.load(); await m.p.getByRole('button', { name: 'بداية جديدة' }).tap(); await m.p.locator('.act.kind').first().tap(); await m.until(() => window.__game.state().mode === 'play');
 });
 await check('touch: joystick moves while a second finger jumps', async () => {
   const a = await m.st(), stick = { x: 70, y: 690, id: 1 }, up = { ...stick, y: 630 };
@@ -327,6 +327,39 @@ await check('friends: leaving removes the player, and nothing logged an error', 
   await B.p.close(); await A.until(() => window.__game.state().friends.length === 0); must(!A.errors.length && !B.errors.length, A.errors[0] || B.errors[0]);
 });
 
+}
+if (part('loot')) {
+// ---- weapons, chests, shop, gates, trials, death
+const L = await arena();
+await check('a chest gives coins once, and stays open after a reload', async () => {
+  const c = await L.debug('chest', 1); await L.debug('teleport', c.x + 1.5, c.z); await L.debug('clearFoes'); await L.until(() => window.__game.state().focus === 'افتح الصندوق'); await L.press('e'); await L.until(() => window.__game.state().coins > 0);
+  const { coins } = await L.st(); await L.press('Escape'); await L.reload(); await L.start('كمّل'); must((await L.st()).coins === coins, 'coins changed'); await L.frames(4); must((await L.st()).focus === null, 'the chest closed again');
+});
+await check('T changes weapon, and the found weapon kills', async () => {
+  await L.debug('teleport', 791, -360); await L.debug('give', 'fa_moon'); while ((await L.st()).weapon !== 'fa_moon') await L.press('t'); const { qi } = await L.st();
+  await L.debug('clearFoes'); await L.debug('foe', 'bandit', 9); await L.p.keyboard.down('j'); await L.until((q) => { window.__game.debug.setHp(1e9); return window.__game.state().qi > q; }, qi); await L.p.keyboard.up('j');
+});
+await check('the shop sells near the village only', async () => {
+  await L.debug('coins', 500); const g0 = await L.debug('gateAt', 0); await L.debug('teleport', g0.x + 40, g0.z); await L.frames(3); await L.press('b'); await L.p.getByRole('button', { name: 'المتجر' }).click(); must(await L.p.locator('.item').count() === 0, 'sold far away'); await L.press('b');
+  await L.debug('teleport', 618, -175); await L.frames(3); await L.press('b'); await L.p.getByRole('button', { name: 'المتجر' }).click(); const before = (await L.st()).own.length;
+  await L.p.locator('.item', { hasText: 'رمح الراعي' }).getByRole('button').click(); must((await L.st()).own.length === before + 1, 'not bought'); await L.press('b');
+});
+await check('a gate: waves come, clearing it pays, the wall holds', async () => {
+  const c = await L.debug('gateAt', 0); await L.debug('teleport', c.x + 2.5, c.z); await L.until(() => window.__game.state().focus?.startsWith('ادخل')); const { coins } = await L.st(); await L.press('e');
+  await L.until(() => window.__game.state().gate >= 1); await L.debug('teleport', c.x + 60, c.z); await L.frames(3); const s = await L.st(); must(Math.hypot(s.x - c.x, s.z - c.z) < 28, 'walked out');
+  await L.until(() => { window.__game.debug.setHp(1e9); window.__game.debug.slay(); return window.__game.state().gate === null; }); must((await L.st()).coins > coins + 60, 'no pay');
+});
+await check('death drops the found weapons; the bundle gives them back', async () => {
+  const a = await L.st(); await L.debug('setHp', 0); await L.until(() => !window.__game.state().dead && window.__game.state().grave); const b = await L.st(); must(b.own.length === 0 && b.coins < a.coins && b.weapon === null, 'kept it');
+  await L.debug('teleport', a.x + 1, a.z); await L.until(() => window.__game.state().focus === 'خذ أغراضك'); await L.press('e'); const e = await L.st(); must(e.own.length === a.own.length && !e.grave, 'not returned');
+});
+await check('a breakthrough brings a trial, and living through it is counted', async () => {
+  const t = await arena(), far = await t.debug('gateAt', 0); await t.debug('teleport', far.x + 40, far.z); await t.debug('giveQi', 1000); await t.p.evaluate(() => window.__game.debug.trialsFrom(0)); await t.until(() => { const g = window.__game; g.debug.clearFoes(); g.debug.setHp(1e9); g.debug.calm(); return g.state().trial === 'lightning'; });
+  const { talent } = await t.st(); await t.until(() => { const g = window.__game; g.debug.setHp(1e9); return g.state().trial === null; }); must((await t.st()).talent === talent + 1, 'no reward'); must(!t.errors.length, t.errors[0]); await t.ctx.close();
+});
+await check('keys can be changed', async () => {
+  await L.press('Escape'); await L.p.locator('.keys button', { hasText: 'الشنطة' }).click(); await L.press('n'); await L.press('Escape'); await L.press('n'); await L.until(() => window.__game.state().mode === 'bag'); must(!L.errors.length, L.errors[0]);
+});
 }
 await browser.close(); server.close();
 if (temp) rmSync(temp, { recursive: true, force: true });

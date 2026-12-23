@@ -39,7 +39,7 @@ export class Progression {
     if (foe.boss) this.#bossDown(foe);
     this.gainQi(foe.qi * talentQi(save.talent));
     if (!foe.boss) { const ring = rollRing(foe.stage, foe.elite ? () => Math.random() * 0.3 : undefined); if (ring) this.addRing(ring); }
-    foe.onDeath?.(); g.player.earnPill(foe.boss ? 99 : foe.elite ? 3 : 1); hud.did('kill');
+    g.gear.loot(foe); if (!foe.boss) g.events.saw('kill', foe.id); foe.onDeath?.(); g.player.earnPill(foe.boss ? 99 : foe.elite ? 3 : 1); hud.did('kill');
   }
   addRing(ring) {
     const { save, hud, player: pl, audio, fx } = this.g, open = save.powers.filter((id) => (save.rings[id] || 0) < MAX_RINGS); if (!open.length) return;

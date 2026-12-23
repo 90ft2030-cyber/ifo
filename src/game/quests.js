@@ -34,7 +34,7 @@ export class Quests {
   }
   talk(id) {
     const { hud } = this.g, d = DIALOGUE[id], q = this.current;
-    this.g.openDialogue(d.speaker, d.before && !this.g.save.bosses.includes(d.before.boss) ? d.before.lines : d.lines, () => { if (q && q === this.current && q.type === 'talk' && q.target === id) this.complete(); });
+    this.g.openDialogue(d.speaker, d.before && !this.g.save.bosses.includes(d.before.boss) ? d.before.lines : d.lines, () => { if (q && q === this.current && q.type === 'talk' && q.target === id) this.complete(); else this.g.toggleBag('shop'); });
     hud.did('interact');
   }
   /** Test hook: satisfy the current quest the honest way. */
