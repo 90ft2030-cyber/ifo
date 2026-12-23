@@ -83,7 +83,7 @@ export class Game {
   }
   /** Swap in another save: from the account, or a fresh one. */
   #use(save) {
-    this.events.gate = null; const undo = this.save.bosses.some((b) => !save.bosses.includes(b)); this.save = save; this.has = !save.blank; this.settings.name ||= save.name; save.stage = stageForQi(save.qi); this.hud.seen.clear();
+    this.events.suspend(); this.gear.asked = false; this.gear.askIn = 0.8; const undo = this.save.bosses.some((b) => !save.bosses.includes(b)); this.save = save; this.has = !save.blank; this.settings.name ||= save.name; save.stage = stageForQi(save.qi); this.hud.seen.clear();
     if (undo) this.#swapWorld(); this.#enter();
   }
   /** The account answered with its copy (or null). The further save wins; never replace a running game without asking. */
@@ -132,9 +132,9 @@ export class Game {
   set(k, v) { this.settings[k] = v; storeSettings(this.settings); if (k === 'sensitivity') this.input.sensitivity = v; else if (k !== 'keys') this.audio.apply(); }
   setQuality(q) { if (q === this.settings.quality) return; this.set('quality', q); this.scale = 1; this.#swapWorld(); this.persist(); this.#resize(); }
   #swapWorld() {
-    const old = this.scene; this.combat?.clear(); this.fruit?.clear(); this.eyes?.reset(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.root.removeFromParent();
+    const old = this.scene, gate = this.events.suspend(); this.combat?.clear(); this.fruit?.clear(); this.eyes?.reset(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.root.removeFromParent();
     old.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isLight) o.dispose?.(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) u.value.dispose(); m.dispose(); } });
-    this.renderer.renderLists.dispose(); this.#buildWorld(); this.fx.points.removeFromParent(); this.fx = new Fx(this); this.events.close(false); this.progression.buildCrystals(); this.gear.build(); this.events.build(); this.hud.bakeMap();
+    this.renderer.renderLists.dispose(); this.#buildWorld(); this.fx.points.removeFromParent(); this.fx = new Fx(this); this.progression.buildCrystals(); this.gear.build(); this.events.build(); this.events.resume(gate); this.hud.bakeMap();
     for (const id of this.save.bosses) if (id === 'gate') this.world.setGateOpen(true); else this.world.setTombCleared(id);
   }
   #resize() {
@@ -144,7 +144,7 @@ export class Game {
   }
 
   // ---- death, saving
-  onDeath() { this.combat.stop = 0.12; this.bosses.current?.engaged && this.bosses.current.reset(); this.persist(); }
+  onDeath() { this.combat.stop = 0.12; this.fruit.clear(); this.bosses.current?.engaged && this.bosses.current.reset(); this.persist(); }
   #respawn() {
     const { player: pl, save, world } = this; let best = world.spawnPoint, d = Infinity;
     for (const id of save.visited) { const l = world.landmarks[id], q = Math.hypot(l.position.x - pl.pos.x, l.position.z - pl.pos.z); if (q < d) { d = q; best = id === 'village' ? world.spawnPoint : { x: l.position.x + 5, z: l.position.z + 7 }; } }

@@ -137,6 +137,7 @@ export class Gear {
   }
 
   update(dt) {
+    if (!this.d.kind && !this.asked && !this.g.events.gate && !this.g.bosses.engaged && !this.g.player.dead && (this.askIn = (this.askIn ?? 0.8) - dt) <= 0) { this.asked = true; this.g.toggleBag('arms'); } // a save from before the blood weapon
     const { player: pl, world } = this.g; if (pl.grounded && world.heightAt(pl.pos.x, pl.pos.z) > 0.5) this.land = { x: pl.pos.x, z: pl.pos.z };
     this.dots = this.chests.filter((c) => !c.open);
     for (const c of this.chests) { c.obj.visible = Math.hypot(c.x - pl.pos.x, c.z - pl.pos.z) < 210; if (c.open && c.k < 1) { c.k = Math.min(1, c.k + dt * 2.4); c.lid.rotation.x = -1.9 * (1 - (1 - c.k) ** 3); } }

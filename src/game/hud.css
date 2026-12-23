@@ -429,3 +429,4 @@ kbd { font: 700 11px/1 system-ui, sans-serif; background: var(--paper); color: v
 @media (max-height: 500px) { .event { top: calc(8px + var(--st)); } .tb.swap { right: calc(268px + var(--sr)); bottom: calc(138px + var(--sb)); } .tb.fruit { right: calc(318px + var(--sr)); bottom: calc(136px + var(--sb)); } }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } .tabs button { min-width: 0; padding-inline: 2px; }
 @media (max-width: 480px) { .tabs button { font-size: 13px; } }
+.hint.busy { visibility: hidden; }

@@ -41,9 +41,15 @@ export class Events {
   }
   #enter(o) {
     const { enemies, combat, hud, audio, fx, player: pl } = this.g; combat.clear(); enemies.clear(); this.gate = { o, wave: 0, t: o.d.timeLimit, gap: 1.6 }; pl.flying = false;
-    audio.play('roar'); fx.pillar({ x: o.x, y: o.y, z: o.z }, '#5aa8ff', 3, 60, 2.4); hud.banner(`بوابة رتبة \u2068${o.d.rank}\u2069`, o.d.name, '#5aa8ff'); hud.toast(o.d.line);
+    audio.play('roar'); fx.pillar({ x: o.x, y: o.y, z: o.z }, '#5aa8ff', 3, 60, 2.4); hud.banner(`بوابة رتبة \u2068${o.d.rank}\u2069`, o.d.name, '#5aa8ff'); hud.toast(o.d.line); this.#raise(o);
+  }
+  #raise(o) {
     this.wall = new THREE.Mesh(new THREE.CylinderGeometry(ARENA, ARENA, 16, 64, 1, true).translate(0, 5, 0), glow('#5aa8ff', 0.16, false)); this.wall.position.set(o.x, o.y, o.z); this.g.root.add(this.wall);
   }
+  #lower() { this.wall?.removeFromParent(); this.wall?.geometry.dispose(); this.wall?.material.dispose(); this.wall = null; }
+  /** The world is about to be rebuilt: take the gate down without losing it, and let a trial start over later. */
+  suspend() { const G = this.gate; this.#lower(); this.gate = null; this.trial = null; return G && { id: G.o.d.id, wave: Math.max(0, G.wave - 1), t: G.t }; }
+  resume(s) { const o = s && this.gates.find((q) => q.d.id === s.id); if (!o) return; this.gate = { o, wave: s.wave, t: s.t, gap: 1.2 }; this.#raise(o); }
   #wave() {
     const { enemies, world, save } = this.g, { o } = this.gate, d = o.d, last = this.gate.wave === d.waves - 1, n = Math.min(this.g.settings.quality === 'low' ? 6 : 8, 3 + this.gate.wave), a0 = Math.random() * 6.28; this.gate.wave++;
     for (let i = 0; i < n; i++) {
@@ -54,7 +60,7 @@ export class Events {
   }
   /** The gate closes: won, out of time, or the player fell. */
   close(won, why = '') {
-    const G = this.gate; if (!G) return; const { gear, hud, audio, fx, combat, enemies, progression, save } = this.g, { o } = G; this.gate = null; this.wall?.removeFromParent(); this.wall?.geometry.dispose(); this.wall?.material.dispose(); this.wall = null; o.wait = won ? 420 : 20;
+    const G = this.gate; if (!G) return; const { gear, hud, audio, fx, combat, enemies, progression, save } = this.g, { o } = G; this.gate = null; this.#lower(); o.wait = won ? 420 : 20;
     if (!won) { combat.clear(); enemies.clear(); hud.banner('ضاعت البوابة', why || 'خلص الوقت', '#ff5a5a'); audio.play('deny'); return; }
     const first = !this.d.gates.includes(o.d.id), s = gateStage(o.d); if (first) this.d.gates.push(o.d.id); V.set(o.x, o.y + 1, o.z); fx.pillar(V, '#5ce08a', 2.4, 60, 2.4); fx.burst(V, '#ffd36b', 60, { speed: 12, up: 6, gravity: 9, size: 0.34, life: 1.2 }); audio.play('quest');
     hud.banner('قفّلت البوابة', o.d.name, '#5ce08a'); gear.coins((120 + s * 45) * (first ? 1 : 0.5)); progression.gainQi(stageSpan(save.stage) * (first ? 0.3 : 0.12)); if (first) { const id = gear.roll(s > 9 ? 3 : 2, s > 9 ? 4 : 3) || gear.roll(0, 4); if (id) gear.give(id); this.g.fruit.find(); }
@@ -63,7 +69,7 @@ export class Events {
 
   // ---- trials
   #startTrial() {
-    const k = this.d.trials, T = TRIALS[k % TRIALS.length], { hud, audio, cam } = this.g; this.trial = { T, t: 0, next: 1.8, end: T.kind === 'mirror' ? 60 : 13 }; hud.banner('محنة الاختراق', T.name, '#c7a6ff'); hud.toast(T.text, 'boss'); audio.play('break'); cam.shake(0.5);
+    const k = this.d.trials, T = TRIALS[k % TRIALS.length], { hud, audio, cam } = this.g; this.trial = { T, t: 0, next: 1.8, end: T.kind === 'mirror' ? 75 : 13 }; hud.banner('محنة الاختراق', T.name, '#c7a6ff'); hud.toast(T.text, 'boss'); audio.play('break'); cam.shake(0.5);
   }
   #trial(dt) {
     const t = this.trial, { player: pl, combat, fx, enemies, world, save, audio } = this.g, kind = t.T.kind; t.t += dt;
@@ -75,7 +81,8 @@ export class Events {
       else if (kind === 'wind') { t.next = 1.5; const a = Math.random() * 6.28; H({ shape: 'line', x: x - Math.sin(a) * 15, z: z - Math.cos(a) * 15, yaw: a, len: 30, hw: 1.7 }, 1.05, '#9ff0df', 9); }
       else { t.next = kind === 'fire' ? 1.1 : 0.95; H({ shape: 'circle', x, z, r: kind === 'fire' ? 3.4 : 2.7 }, 1, kind === 'fire' ? '#ff7a30' : '#c7a6ff', 30); const a = Math.random() * 6.28; H({ shape: 'circle', x: x + Math.sin(a) * 5, z: z + Math.cos(a) * 5, r: 2.7 }, 1.15, '#c7a6ff', 30); }
     }
-    if (t.foe ? t.foe.alive && t.t < t.end : t.t < t.end + 1.4) return;
+    if (t.foe?.alive && (t.t >= t.end || !enemies.live.includes(t.foe))) { this.trial = null; this.calm = -25; enemies.clear(); this.g.hud.toast('اختفى ظلك قبل ما تهزمه. بيرجع لك', 'boss'); return; }
+    if (t.foe ? t.foe.alive : t.t < t.end + 1.4) return;
     this.trial = null; this.d.trials++; this.calm = -20; save.talent = Math.min(MAX_TALENT, save.talent + 1); pl.refresh(true); fx.pillar(pl.pos, '#ffd36b', 1.6, 60, 2); audio.play('quest'); this.g.hud.banner('عدّيت المحنة', 'موهبتك زادت، ورجع دمك كامل', '#ffd36b'); this.g.persist(true);
   }
 

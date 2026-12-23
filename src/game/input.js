@@ -57,8 +57,14 @@ export class Input {
     document.addEventListener('pointerlockerror', () => { this.lockBroken = true; this.lockWanted = false; });
   }
 
-  /** Apply the player's own keys on top of the defaults: {action: code}. */
-  remap(own) { this.keys = { ...KEYS }; for (const [a, code] of Object.entries(own || {})) { if (typeof code !== 'string' || !Object.values(KEYS).includes(a)) continue; for (const k of Object.keys(this.keys)) if (this.keys[k] === a) delete this.keys[k]; this.keys[code] = a; } }
+  /** Apply the player's own keys on top of the defaults, oldest choice first: {action: code}. An action that lost its last key gets the freed one. */
+  remap(own) {
+    const keys = this.keys = { ...KEYS }, of = (a) => Object.keys(keys).filter((k) => keys[k] === a);
+    for (const [a, code] of Object.entries(own || {})) {
+      if (typeof code !== 'string' || !Object.values(KEYS).includes(a)) continue;
+      const mine = of(a), loser = keys[code]; for (const k of mine) delete keys[k]; keys[code] = a; if (loser && loser !== a && !of(loser).length) keys[mine[0]] = loser;
+    }
+  }
   keyOf(a) { return Object.keys(this.keys).find((k) => this.keys[k] === a) || ''; }
 
   press(a, src) {
