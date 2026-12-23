@@ -4,6 +4,18 @@ import { glow } from './fx.js';
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), COST = 0.16;
 
+const part = (geo, color, o, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, glow(color, o, false)); m.position.set(x, y, z); return m; };
+/** A hooded wisp that thins out to a tail, with two bright eyes. Faces +z. */
+function ghost(color) {
+  const g = new THREE.Group(), dark = new THREE.Color(color).multiplyScalar(0.35), pts = [[0.01, -0.95], [0.09, -0.6], [0.2, -0.2], [0.27, 0.15], [0.2, 0.42], [0.23, 0.6], [0.19, 0.8], [0.01, 0.98]].map((p) => new THREE.Vector2(...p));
+  g.add(part(new THREE.LatheGeometry(pts, 14), color, 0.62), part(new THREE.SphereGeometry(0.15, 12, 9), dark, 0.95, 0, 0.63, 0.1));
+  for (const k of [-1, 1]) { const arm = part(new THREE.ConeGeometry(0.08, 0.6, 7).rotateX(-1.2), color, 0.6, k * 0.29, 0.2, 0.2); g.add(part(new THREE.SphereGeometry(0.03, 6, 5), '#ffffff', 1, k * 0.06, 0.66, 0.24), arm); }
+  return g;
+}
+function flyingSword(color) {
+  const g = new THREE.Group(); g.add(part(new THREE.CylinderGeometry(0.012, 0.06, 1.05, 4).rotateX(Math.PI / 2).scale(1, 0.3, 1), color, 0.95, 0, 0, 0.3), part(new THREE.BoxGeometry(0.26, 0.05, 0.06), '#c99a3a', 1, 0, 0, -0.24), part(new THREE.CylinderGeometry(0.025, 0.025, 0.24, 6).rotateX(Math.PI / 2), '#4a2f2a', 1, 0, 0, -0.38)); return g;
+}
+
 /** The power fruit: finding, eating and using the one ability it gives. */
 export class Fruit {
   constructor(g) { this.g = g; this.cool = 0; this.fields = []; this.allies = []; this.luck = 0; this.ward = 0; this.offered = false; }
@@ -84,7 +96,7 @@ export class Fruit {
   allies_(x, lv, pow) {
     const { player: pl } = this.g; for (const a of this.allies) this.#gone(a); this.allies = []; const n = x.n + lv - 1;
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Group(), body = glow(x.color, 0.75); if (x.id === 'swords') { const b = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.3, 4).rotateX(Math.PI / 2), body); m.add(b); } else { const b = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.15, 9), body), h = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), glow('#ffffff', 0.85)); h.position.y = 0.72; h.material.color.set(x.color).lerp(new THREE.Color('#ffffff'), 0.5); m.add(b, h); }
+      const m = x.id === 'swords' ? flyingSword(x.color) : ghost(x.color);
       m.position.copy(pl.pos); this.g.root.add(m); this.allies.push({ x, m, i, n, t: 11, wait: 0.5 + i * 0.25, go: null, k: 0, from: new THREE.Vector3(), pow });
     }
     if (x.mana) pl.mana = Math.min(pl.maxMana, pl.mana + pl.maxMana * x.mana * 0.7); if (x.stun) this.#around(pl.pos, 9, (f) => { if (!f.boss) f.stun = Math.max(f.stun, x.stun); });
