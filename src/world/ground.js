@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { LANDMARKS } from '../data/lore.js';
 import { CELL, GRID, HALF, HEIGHT, LAND, SHORE, SIDE, VOLCANO, fbm, noise, regionWeights, roadDistance, smooth } from './terrain.js';
-import { SHARED, SOFT_RAMP } from './toon.js';
+import { REGION_GLSL, SHARED, SOFT_RAMP, useRegion } from './toon.js';
 
 const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const PAL = {
@@ -110,15 +110,16 @@ export function createGround(scene, high, detail) {
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: SOFT_RAMP });
   mat.addEventListener('dispose', () => { detail.dispose(); heightTex.dispose(); colorTex.dispose(); });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uDetail = { value: detail }; s.uniforms.uTime = SHARED.uTime; s.uniforms.uNight = SHARED.uNight;
+    s.uniforms.uDetail = { value: detail }; s.uniforms.uTime = SHARED.uTime; s.uniforms.uNight = SHARED.uNight; useRegion(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMask; varying vec4 vMask; varying vec3 vW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = aMask; vW = (modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask; varying vec3 vW; uniform sampler2D uDetail; uniform float uTime, uNight; vec3 lavaGlow;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask; varying vec3 vW; uniform sampler2D uDetail; uniform float uTime, uNight; vec3 lavaGlow; float pigment;' + REGION_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec4 da = texture2D(uDetail, vW.xz*.047), db = texture2D(uDetail, vW.xz*.011 + .3);
         vec3 nw = abs(normalize(cross(dFdx(vW), dFdy(vW))));
         float wall = smoothstep(.75, .55, nw.y);
         float strata = texture2D(uDetail, vec2(vW.x+vW.z, vW.y*3.)*.03).r;
+        pigment = smoothstep(.3, .7, da.r*.55 + db.r*.45);
         diffuseColor.rgb *= .86 + .2*smoothstep(.42,.56,da.r) + .14*smoothstep(.45,.6,db.r);
         diffuseColor.rgb *= mix(1., .72 + .5*smoothstep(.4,.55,strata), wall*.8);
         float ck = 1.-smoothstep(.06,.22, da.g + (da.b-.5)*.1);
@@ -131,7 +132,7 @@ export function createGround(scene, high, detail) {
         vec3 lc = mix(mix(vec3(1.,.13,.03), vec3(1.,.62,.12), smoothstep(.45,1.,hot)*da.r*1.5), mix(vec3(.34,.08,1.), vec3(.85,.5,1.), hot*da.r), vMask.z);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05,.01,.02), smoothstep(0.,.3,hot)*.7);
         lavaGlow = lc*hot*pulse*1.25;`)
-      .replace('#include <opaque_fragment>', 'outgoingLight += lavaGlow;\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = drawn(outgoingLight, pigment) + lavaGlow*(1. + .5*uManga);\n#include <opaque_fragment>');
   };
 
   const indexFor = (st) => {

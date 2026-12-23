@@ -19,7 +19,7 @@ const NIGHTS = ['day', 'dusk', 'night', 'dawn'];
 const LANDS = {
   none: { k: 0, far: 1350, near: 130 },
   wasteland: { k: 0, far: 1050, near: 90 },
-  mist: { k: 0.3, top: C('#4d86b8'), mid: C('#b6d6dc'), hor: C('#e6f1e6'), light: C('#fff6e0'), far: 620, near: 35 },
+  mist: { k: 0.3, top: C('#4d86b8'), mid: C('#b6d6dc'), hor: C('#e6f1e6'), light: C('#fff6e0'), far: 430, near: 22 },
   snow: { k: 0.35, top: C('#3f6fb8'), mid: C('#a9c9ee'), hor: C('#eef5ff'), light: C('#fff4ea'), far: 820, near: 60 },
   demon: { k: 0.78, top: C('#2b0818'), mid: C('#84202c'), hor: C('#e8602f'), light: C('#ffa07a'), far: 700, near: 45 },
   heavenly: { k: 0.55, top: C('#6c70dc'), mid: C('#d6b6f2'), hor: C('#ffe2ef'), light: C('#fff0f6'), far: 1100, near: 90 },
@@ -136,6 +136,8 @@ export function createSky(scene, high, detail) {
     lit.value.copy(cur.light).multiplyScalar(sun.intensity * 0.68).add(tmp.copy(cur.sky).multiplyScalar(hemi.intensity * 0.9)).multiplyScalar(1 / Math.PI);
     const nightish = Math.max(night, land.dark, w[1] * 0.35);
     SHARED.uNight.value = nightish; SHARED.uGlow.value = 0.45 + nightish * 0.9;
+    SHARED.uWash.value += ((zone === 'mist' ? 1 : zone === 'snow' ? 0.2 : 0) - SHARED.uWash.value) * a;
+    SHARED.uManga.value += ((zone === 'demon' || zone === 'dark' ? 1 : 0) - SHARED.uManga.value) * a;
     SHARED.uRim.value.copy(cur.mid).multiplyScalar(0.5).addScalar(0.05);
   }
   return { update, uniforms: u, fog, lit, sun, setTimeOfDay(v, elapsed = 0) { shift = v - START - elapsed / DAY_LENGTH; } };

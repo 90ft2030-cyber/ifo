@@ -9,7 +9,30 @@ export const SHARED = {
   uGlow: { value: 1 },
   uNight: { value: 0 },
   uPlayer: { value: new THREE.Vector3() },
+  uWash: { value: 0 }, uManga: { value: 0 }, // drawing style of the region the player is in, 0..1
+  uPx: { value: Math.min(globalThis.devicePixelRatio || 1, 2) },
 };
+
+/** How a region is drawn: watercolour (sect mountains) or manga ink (demon land). Input is lit linear colour. */
+export const REGION_GLSL = `
+uniform float uWash, uManga, uPx;
+vec3 drawn(vec3 c, float pigment){
+  float l = dot(c, vec3(.3, .55, .15));
+  if (uWash > .01) {
+    vec3 w = mix(c*vec3(.8,.93,1.12) + vec3(.03,.05,.08), c*1.05 + .02, smoothstep(.1, .45, l));
+    w = mix(vec3(dot(w, vec3(.3,.55,.15))), w, .8) * (.78 + .44*pigment);
+    c = mix(c, w, uWash);
+  }
+  if (uManga > .01) {
+    vec2 q = mat2(.7071,-.7071,.7071,.7071)*gl_FragCoord.xy/(uPx*5.);
+    float d = length(fract(q) - .5), tone = smoothstep(.34, .07, l);
+    vec3 m = c*mix(.5, 1.18, smoothstep(.05, .1, l));
+    m *= 1. - .6*smoothstep(.05, -.05, d - .6*tone);
+    c = mix(c, m, uManga);
+  }
+  return c;
+}`;
+export const useRegion = (shader) => { for (const k of ['uWash', 'uManga', 'uPx']) shader.uniforms[k] = SHARED[k]; };
 
 const ramp = (values, filter) => {
   const t = new THREE.DataTexture(new Uint8Array(values.flatMap((v) => [v, v, v, 255])), values.length, 1, THREE.RGBAFormat);
@@ -21,16 +44,18 @@ export const TOON_RAMP = ramp([70, 70, 150, 235, 255], THREE.NearestFilter);
 export const SOFT_RAMP = ramp([80, 105, 165, 225, 255], THREE.LinearFilter);
 
 function patchToon(shader) {
+  useRegion(shader);
   shader.uniforms.uRim = SHARED.uRim;
   shader.uniforms.uGlow = SHARED.uGlow;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGlowK;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlowK = aGlow;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vGlowK; uniform vec3 uRim; uniform float uGlow;')
+    .replace('#include <common>', '#include <common>\nvarying float vGlowK; uniform vec3 uRim; uniform float uGlow;' + REGION_GLSL)
     .replace('#include <opaque_fragment>', `
       float rimK = 1.0 - abs(dot(normalize(vViewPosition), normal));
       outgoingLight += uRim * smoothstep(0.62, 0.72, rimK) * (0.25 + diffuseColor.rgb);
+      outgoingLight = drawn(outgoingLight, 0.5);
       outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.0 + 0.7 * uGlow), clamp(vGlowK, 0.0, 1.0));
       #include <opaque_fragment>`);
 }
