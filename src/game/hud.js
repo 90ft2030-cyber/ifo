@@ -1,7 +1,9 @@
 import { Vector3 } from 'three';
 import { STAGES, POWERS, POWER_ORDER, QUESTS, NEXT_WORLDS, ELDER_TIME, LANDMARKS, PLANET, CONTINENTS, FLIGHT_STAGE, REGIONS } from '../data/lore.js';
-import { talentRank, xpProgress, ringTotal, rankLetter } from './rules.js';
+import { talentRank, xpProgress, ringTotal, rankLetter, stageForQi } from './rules.js';
 import { ICON } from './icons.js';
+import { cleanName } from './save.js';
+import { isAway } from './net.js';
 import './hud.css';
 
 const V = new Vector3();
@@ -26,7 +28,7 @@ const HINT_ORDER = ['move', 'jump', 'interact', 'attack', 'meditate', 'power'];
 
 export class Hud {
   constructor(g) {
-    this.g = g; this.root = document.getElementById('ui'); this.root.replaceChildren(); this.cache = new Map(); this.marks = []; this.labels = new Map(); this.toasts = []; this.hintId = null; this.hintT = 0; this.seen = new Set(); this.bossFoe = null; this.mapT = 0;
+    this.g = g; this.root = document.getElementById('ui'); this.root.replaceChildren(); this.cache = new Map(); this.marks = []; this.labels = new Map(); this.tags = new Map(); this.toasts = []; this.hintId = null; this.hintT = 0; this.seen = new Set(); this.bossFoe = null; this.mapT = 0;
     this.#build();
   }
   text(node, t) { if (this.cache.get(node) !== t) { this.cache.set(node, t); node.textContent = t; } }
@@ -39,9 +41,10 @@ export class Hud {
     this.rankEl = el('b.rank', { dir: 'ltr' }); this.stageEl = el('strong'); this.talentEl = el('small'); this.ringEl = el('small');
     this.status = el('section.status', { 'aria-label': 'نافذة الحالة' }, el('header', {}, this.rankEl, el('div', {}, this.stageEl, el('p', {}, this.talentEl, this.ringEl))), this.hp.e, this.mana.e, this.qi.e);
 
-    this.mini = el('canvas.mini', { width: 176, height: 176 }); this.place = el('div.place');
+    this.mini = el('canvas.mini', { width: 176, height: 176 }); this.place = el('div.place'); this.withEl = el('div.with'); this.savedEl = el('div.savedmark', { role: 'status' });
     const btn = (icon, label, action) => { const b = el('button.tool', { type: 'button', icon, title: label, 'aria-label': label }); b.addEventListener('click', () => { this.g.audio.play('ui'); action(); }); return b; };
-    this.corner = el('section.corner', {}, el('div.disc', {}, this.mini), el('div.tools', {}, btn('pause', 'إيقاف', () => this.g.togglePause()), btn('map', 'الخريطة', () => this.g.toggleMap())), this.place);
+    this.corner = el('section.corner', {}, el('div.disc'), el('div.tools', {}, btn('pause', 'إيقاف', () => this.g.togglePause()), btn('map', 'الخريطة', () => this.g.toggleMap())), this.place); this.corner.firstChild.append(this.mini);
+    const badge = el('div.badges', {}, this.savedEl, this.withEl); this.corner.append(badge);
 
     this.qTitle = el('strong'); this.qText = el('p'); this.qArrow = el('i.arrow', { icon: 'arrow' }); this.qDist = ltr('');
     this.quest = el('section.quest', { 'aria-label': 'المهمة' }, el('div.go', {}, this.qArrow, this.qDist), el('div', {}, this.qTitle, this.qText));
@@ -135,7 +138,7 @@ export class Hud {
     const mb = this.btn.med; if (mb.__m !== pl.flying) { mb.__m = pl.flying; mb.firstChild.innerHTML = ICON[pl.flying ? 'down' : 'meditate']; mb.lastChild.textContent = pl.flying ? 'نزول' : 'تأمل'; }
 
     if (this.bossFoe) { const k = this.bossFoe.hp / this.bossFoe.maxHp; this.style(this.bossFill, 'transform', pct(k, 1)); this.style(this.bossLag, 'transform', pct(k, 1)); }
-    this.#labels(combat); this.#hints(dt); this.cls(this.fallen, 'on', pl.dead);
+    this.#labels(combat); this.#tags(); this.#hints(dt); this.cls(this.fallen, 'on', pl.dead);
     if (input.move().len > 0.3 && this.hintT > 1.5) this.did('move'); if (!pl.grounded && pl.vel.y > 3) this.did('jump');
     if ((this.mapT -= dt) <= 0) { this.mapT = 0.1; this.#minimap(); }
   }
@@ -147,6 +150,48 @@ export class Hud {
       this.style(l, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-V.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`); this.style(l, 'opacity', d > 20 && !f.shown ? '0.65' : '1'); this.style(l.fill, 'transform', `scaleX(${(f.hp / f.maxHp).toFixed(3)})`); this.cls(l, 'warn', f.state === 'wind');
     }
     for (const [f, l] of this.labels) if (!keep.has(f)) { l.remove(); this.labels.delete(f); }
+  }
+
+  #tags() {
+    const { net, player: pl, cam } = this.g, keep = new Set();
+    for (const o of net.list) {
+      const d = o.pos.distanceTo(pl.pos); if (d > 150) continue; V.set(o.pos.x, o.pos.y + 2.5, o.pos.z).project(cam.cam); if (V.z > 1 || Math.abs(V.x) > 1 || Math.abs(V.y) > 0.98) continue; keep.add(o.id);
+      let t = this.tags.get(o.id); if (!t) { const fill = el('i'), name = el('bdi'), rank = el('b', { dir: 'ltr' }); t = el('div.foe.ally', {}, el('span', {}, rank, name), el('div', {}, fill)); Object.assign(t, { fill, name, rank }); this.tags.set(o.id, t); this.labelBox.append(t); }
+      this.text(t.name, o.d.name); this.text(t.rank, rankLetter(o.d.stage)); this.style(t.fill, 'transform', `scaleX(${o.d.hp.toFixed(2)})`); this.cls(t, 'idle', isAway(o.d));
+      this.style(t, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-V.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`);
+    }
+    for (const [id, t] of this.tags) if (!keep.has(id)) { t.remove(); this.tags.delete(id); }
+  }
+
+  // ---- saving and friends
+  saved() { const e = this.savedEl; e.textContent = 'انحفظ'; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+  saveLine() {
+    const { cloud, stored } = this.g;
+    if (cloud.state === 'on') return 'لعبك ينحفظ لحاله في حسابك، وتكمّله من أي جهاز';
+    if (cloud.state === 'elsewhere') return 'لعبتك مفتوحة من جهاز ثاني. حدّث الصفحة عشان تكمّل من هنا';
+    if (cloud.state === 'wait' && !cloud.slow) return 'ندوّر على حفظك في حسابك…';
+    return stored === false ? 'ما نقدر نحفظ هنا. ادخل بحسابك في Claude عشان ما يضيع لعبك' : 'لعبك ينحفظ على هالجهاز بس';
+  }
+  /** Something changed about who is here: refresh the counter and any open list. */
+  friends() {
+    const { net } = this.g, n = net.list.length; this.text(this.withEl, n ? `معك ${n === 1 ? 'لاعب' : n === 2 ? 'لاعبين' : `${n} لاعبين`}` : '');
+    const box = this.friendBox; if (!box?.isConnected) return;
+    const engaged = this.g.bosses.engaged, play = this.g.mode !== 'title';
+    if (net.state !== 'on') { box.replaceChildren(el('p', {}, net.state === 'wait' ? 'نتصل باللاعبين…' : 'اللعب مع أصحابك ما يشتغل هنا. لازم تدخل بحسابك في Claude، وصاحب اللعبة يدعوك باسمك أو إيميلك.')); return; }
+    if (!n) { box.replaceChildren(el('p', {}, 'ما فيه أحد معك الحين. أي صاحب دعيته يفتح الرابط ويدخل اللعبة يطلع لك هنا.')); return; }
+    box.replaceChildren(...net.list.map((o) => {
+      const go = play ? el('button.go2', { type: 'button', disabled: engaged }, 'روح له') : ''; if (go) go.addEventListener('click', () => { if (net.goTo(o.id)) this.g.togglePause(); });
+      return el('div.friend', {}, el('span', {}, el('bdi', {}, o.d.name), el('small', {}, STAGES[o.d.stage].name)), go);
+    }));
+    if (play && engaged) box.append(el('p', {}, 'خلّص الزعيم أول، وبعدها تقدر تروح لأصحابك.'));
+  }
+  nameField() {
+    const i = el('input', { type: 'text', maxLength: 16, value: this.g.settings.name, placeholder: 'اكتب اسمك', autocomplete: 'off', enterKeyHint: 'done', 'aria-label': 'اسمك قدام أصحابك' });
+    i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') i.blur(); }); i.addEventListener('input', () => this.g.set('name', cleanName(i.value)));
+    return el('label.row.name', {}, el('span', {}, 'اسمك'), i);
+  }
+  choice(save, done) {
+    this.open(el('div.panel', {}, el('h2', {}, 'لقينا تقدمك القديم'), el('p', {}, `محفوظ في حسابك: ${STAGES[save.stage ?? stageForQi(save.qi)].name} · ${QUESTS[save.quest]?.title || 'تجوال حر'}`), this.button('كمّل من القديم', () => done(true), 'main'), this.button('خلّني على الحالي وامسح القديم', () => done(false), 'quiet')), 'pause');
   }
 
   // ---- maps
@@ -164,6 +209,7 @@ export class Hud {
     c.imageSmoothingQuality = 'high'; c.drawImage(this.plain, (pl.pos.x - view / 2 + 1000) * k, (pl.pos.z - view / 2 + 1000) * k, view * k, view * k, 0, 0, S, S);
     for (const l of LANDMARKS) { const p = this.g.world.landmarks[l.id].position, x = R + (p.x - pl.pos.x) * z, y = R + (p.z - pl.pos.z) * z; if (Math.hypot(x - R, y - R) < R) this.#dot(c, x, y, 5.5, l.power ? POWERS[l.power].color : '#fff'); }
     for (const e of enemies.live) this.#dot(c, R + (e.pos.x - pl.pos.x) * z, R + (e.pos.z - pl.pos.z) * z, 3.4, '#ff4a3d'); if (bosses.current?.alive) this.#dot(c, R + (bosses.current.pos.x - pl.pos.x) * z, R + (bosses.current.pos.z - pl.pos.z) * z, 7, '#ff2a2a');
+    for (const o of this.g.net.list) { let x = (o.pos.x - pl.pos.x) * z, y = (o.pos.z - pl.pos.z) * z; const l = Math.hypot(x, y), m = R - 9; if (l > m) { x *= m / l; y *= m / l; } this.#dot(c, R + x, R + y, 6, '#5ce08a'); }
     const g = quests.place(); if (g) { let x = (g.position.x - pl.pos.x) * z, y = (g.position.z - pl.pos.z) * z; const l = Math.hypot(x, y), m = R - 14; if (l > m) { x *= m / l; y *= m / l; } this.#dot(c, R + x, R + y, 8, '#ffc83d'); }
     this.#hero(c, R, R, 12);
   }
@@ -171,6 +217,7 @@ export class Hud {
     const size = 1024, c = el('canvas', { width: size, height: size }), x = c.getContext('2d'), k = size / 2000, { player: pl, world, quests, save } = this.g; if (this.baked) x.drawImage(this.baked, 0, 0);
     const goal = quests.place(); const fs = Math.max(20, Math.round(11.5 * size / Math.min(innerWidth - 32, innerHeight - (innerHeight < 500 ? 40 : 190)))); x.font = `600 ${fs}px system-ui, "Noto Sans Arabic", Tahoma, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl';
     for (const l of LANDMARKS) { const p = world.landmarks[l.id].position, a = (p.x + 1000) * k, b = (p.z + 1000) * k, on = goal?.id === l.id; if (on) this.#dot(x, a, b, 17, '#ffc83d'); this.#dot(x, a, b, 9, l.power ? POWERS[l.power].color : '#fff'); if (!on) continue; const t = l.name.split(':').pop().trim(), half = x.measureText(t).width / 2 + 14, chord = Math.max(0, Math.sqrt(Math.max(0, 512 ** 2 - (b + fs + 16 - 512) ** 2)) - half), side = Math.max(512 - chord, Math.min(512 + chord, a)); x.lineWidth = 6; x.strokeStyle = '#120d18'; x.strokeText(t, side, b + fs + 16); x.fillStyle = '#ffd86b'; x.fillText(t, side, b + fs + 16); }
+    x.lineJoin = 'round'; for (const o of this.g.net.list) { const a = (o.pos.x + 1000) * k, b = (o.pos.z + 1000) * k; this.#dot(x, a, b, 12, '#5ce08a'); x.lineWidth = 6; x.strokeStyle = '#120d18'; x.strokeText(o.d.name, a, b - 20); x.fillStyle = '#5ce08a'; x.fillText(o.d.name, a, b - 20); }
     this.#hero(x, (pl.pos.x + 1000) * k, (pl.pos.z + 1000) * k, 20);
     this.open(el('div.mapbox', {}, el('h2', {}, PLANET.name), c, el('p', {}, quests.current ? `هدفك: ${quests.current.title}` : 'خلّصت القصة. تجول براحتك'), el('ul.legend', {}, ...LANDMARKS.map((l) => { const li = el('li', {}, l.name.split(':').pop().trim()); li.style.setProperty('--c', l.power ? POWERS[l.power].color : '#fff'); return li; })), this.button('رجوع للعب', () => this.g.toggleMap(), 'main')), 'map');
   }
@@ -180,18 +227,20 @@ export class Hud {
   close() { this.screen.className = 'screen'; this.screen.replaceChildren(); }
   button(label, fn, cls = '') { const b = el(`button.act${cls ? `.${cls}` : ''}`, { type: 'button' }, label); b.addEventListener('click', () => { this.g.audio.start(); this.g.audio.play('ui'); fn(); }); return b; }
   title(save) {
+    const typing = document.activeElement?.matches?.('.name input');
     const acts = el('div.acts'), start = (fresh) => this.g.begin(fresh);
     const first = () => acts.replaceChildren(...(save ? [this.button('كمّل', () => start(false), 'main'), this.button('بداية جديدة', ask)] : [this.button('بداية جديدة', () => start(true), 'main')]));
     const ask = () => acts.replaceChildren(el('p', {}, 'رحلتك القديمة بتنمسح. متأكد؟'), this.button('إيه، ابدأ من جديد', () => start(true), 'danger'), this.button('لا، ارجع', first)); first();
-    this.open(el('div.titlebox', {}, el('h1', {}, 'عالم الدمار'), el('p.sub', {}, 'سيف، تشي، وخمسة قبور لحكام ماتوا في الحرب'), acts, save ? el('p.saved', {}, STAGES[save.stage].name, ' · ', QUESTS[save.quest]?.title || 'تجوال حر') : null), 'title');
+    this.open(el('div.titlebox', {}, el('h1', {}, 'عالم الدمار'), el('p.sub', {}, 'سيف، تشي، وخمسة قبور لحكام ماتوا في الحرب'), acts, save ? el('p.saved', {}, STAGES[save.stage].name, ' · ', QUESTS[save.quest]?.title || 'تجوال حر') : null, el('p.saveline', {}, this.saveLine()), this.nameField()), 'title');
+    if (typing) this.screen.querySelector('.name input').focus();
   }
   pause() {
     const { settings: s, input } = this.g, box = el('div.panel'), row = (l, c) => el('div.row', {}, el('span', {}, l), c), seg = (opts, val, fn) => { const w = el('div.seg', { role: 'group' }); for (const [v, l] of opts) { const b = el('button', { type: 'button', 'aria-pressed': String(v === val) }, l); b.addEventListener('click', () => { for (const c of w.children) c.setAttribute('aria-pressed', String(c === b)); fn(v); this.g.audio.play('ui'); }); w.append(b); } return w; };
     const range = (v, min, max, label, fn) => { const r = el('input', { type: 'range', min, max, step: 0.05, 'aria-label': label }); r.value = v; r.addEventListener('input', () => fn(Number(r.value))); return r; };
     const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('مسح التقدم', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والحلقات. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
     const keys = [['WASD', 'حركة'], ['Shift', 'جري'], ['Space', 'قفز'], ['J', 'ضرب'], ['F', 'طيران'], ['C', 'نزول'], ['Q', 'تأمل'], ['E', 'كلام'], ['1-6', 'القوى'], ['M', 'الخريطة']];
-    box.append(el('h2', {}, 'وقفة'), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
-      input.touchMode ? '' : el('ul.keys', {}, ...keys.map(([k, l]) => el('li', {}, el('kbd', { dir: 'ltr' }, k), l))), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), reset); this.open(box, 'pause');
+    this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
+      input.touchMode ? '' : el('ul.keys', {}, ...keys.map(([k, l]) => el('li', {}, el('kbd', { dir: 'ltr' }, k), l))), reset); this.open(box, 'pause'); this.friends();
   }
   ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى، وسيف واحد'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. وراء البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }
   dialogue(speaker, line, last) { this.dialog.classList.add('on'); this.text(this.speaker, speaker); this.text(this.line, line); this.text(this.dialog.lastChild, last ? 'تم' : 'اضغط للمتابعة'); this.line.classList.remove('in'); void this.line.offsetWidth; this.line.classList.add('in'); }

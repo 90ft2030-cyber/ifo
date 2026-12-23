@@ -32,6 +32,7 @@ export class Combat {
     if (!foe.alive) return;
     const g = this.g, pl = g.player, crit = Math.random() < 0.12;
     const dmg = Math.max(1, Math.round(amount * pl.power() * (0.93 + Math.random() * 0.14) * (crit ? 1.6 : 1)));
+    if (foe.boss) g.net?.hitBoss(foe, Math.min(dmg, foe.hp));
     foe.hp -= dmg;
     if (pl.demon > 0) pl.heal(Math.min(dmg * 0.12, pl.maxHp * 0.03));
     A.set(foe.pos.x, foe.pos.y + foe.height * 0.62, foe.pos.z);

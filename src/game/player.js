@@ -7,8 +7,8 @@ const { Vector3 } = THREE;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const EDGE = 1000, RADIUS = 0.42, SWIM = WATER_LEVEL - 1.15;
-const SWINGS = [{ dur: 0.34, hit: 0.36, mul: 0.92, reach: 2.7, half: 1.35 }, { dur: 0.34, hit: 0.36, mul: 0.92, reach: 2.7, half: 1.35 }, { dur: 0.52, hit: 0.42, mul: 1.45, reach: 3.3, half: 1.1 }];
-const REALM_COLOR = { mortal: '#e8f4ff', qi: '#58d6ff', origin: '#ffd257' };
+export const SWINGS = [{ dur: 0.34, hit: 0.36, mul: 0.92, reach: 2.7, half: 1.35 }, { dur: 0.34, hit: 0.36, mul: 0.92, reach: 2.7, half: 1.35 }, { dur: 0.52, hit: 0.42, mul: 1.45, reach: 3.3, half: 1.1 }];
+export const REALM_COLOR = { mortal: '#e8f4ff', qi: '#58d6ff', origin: '#ffd257' };
 
 export class Player {
   constructor(g) {
@@ -192,7 +192,7 @@ export class Player {
     if (!want || this.meditating) return;
     input.take('attack', 1);
     const s = SWINGS[this.combo]; this.swing = 0; this.struck = false;
-    g.hud.did('attack'); g.audio.play(`swing${this.combo}`);
+    g.net?.swing(this.combo); g.hud.did('attack'); g.audio.play(`swing${this.combo}`);
     const t = g.combat.nearest(this.pos, this.flying ? 9 : 5.5, this.yaw, 1.7) || g.combat.nearest(this.pos, 2.6);
     if (t) {
       const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, gap = d - t.radius - 1.3;

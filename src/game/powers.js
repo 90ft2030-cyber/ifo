@@ -21,7 +21,7 @@ export class Powers {
     const cost = d.mana * pl.maxMana;
     if (pl.mana < cost) { g.hud.toast('المانا ما تكفي، تأمل شوي', 'deny'); g.audio.play('deny'); return false; }
     pl.mana -= cost; this.cd[id] = d.cooldown;
-    g.audio.play(id); g.hud.did('power'); g.hud.cast(id);
+    g.net?.cast(id); g.audio.play(id); g.hud.did('power'); g.hud.cast(id);
     this[id](pl, d.color, this.mul(id));
     return true;
   }

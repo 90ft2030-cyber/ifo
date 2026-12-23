@@ -6,11 +6,14 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fakeClaude } from './online.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(join(dirname(process.execPath), '../lib/node_modules/'))('playwright');
 const SAVE = 'world-of-destruction:save', SETTINGS = 'world-of-destruction:settings';
 const T = 90_000;
+// `play.mjs touch online` runs only those parts, so the parts can run side by side; no names means everything.
+const only = process.argv.slice(2), part = (n) => !only.length || only.includes(n);
 
 // ---- the page under test: dist/, or a throwaway build when dist/ is older than the sources
 const newest = (p) => (statSync(p).isDirectory() ? Math.max(0, ...readdirSync(p).map((f) => newest(join(p, f)))) : statSync(p).mtimeMs);
@@ -31,9 +34,10 @@ const URL_ = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch();
 const failures = []; let passed = 0;
 
-async function open({ width = 480, height = 270, touch = false, save = null } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
-  await ctx.addInitScript(([s, k, save]) => {
+async function open({ width = 480, height = 270, touch = false, save = null, online = false, ctx: shared = null } = {}) {
+  const ctx = shared || await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+  if (online && !shared) await ctx.addInitScript(fakeClaude);
+  if (!shared) await ctx.addInitScript(([s, k, save]) => {
     try {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1'); localStorage.setItem(s, '{"quality":"low","sound":true}');
@@ -78,6 +82,7 @@ async function questUntil(g, id) {
 }
 
 // ---------------------------------------------------------------- desktop, keyboard
+if (part('desktop')) {
 const d = await open();
 await check('boots, title offers a new game', async () => { await d.load(); await d.start('بداية جديدة'); });
 await check('walks to the elder with W, talks with E, first quest done', async () => {
@@ -163,7 +168,9 @@ await check('reload right after the last boss still shows the ending', async () 
   } finally { await g.ctx.close(); }
 });
 
+}
 // ---------------------------------------------------------------- bad saves, sandbox
+if (part('saves')) {
 const base = { v: 1, qi: 100, talent: 0, powers: ['time'], rings: {}, quest: 1, bosses: [], crystals: [], visited: ['village'], pos: null, hp: 1, mana: 1, ended: false, hints: 0 };
 for (const [name, save] of [['unreadable save', 'garbage{'], ['negative ring count in save', JSON.stringify({ ...base, rings: { time: -1 } })]]) {
   await check(`${name}: the game still starts`, async () => {
@@ -181,7 +188,9 @@ await check('runs inside a sandboxed iframe without storage', async () => {
   } finally { await g.ctx.close(); }
 });
 
+}
 // ---------------------------------------------------------------- phone, touch
+if (part('touch')) {
 const m = await open({ width: 390, height: 844, touch: true });
 const cdp = await m.ctx.newCDPSession(m.p);
 const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
@@ -217,6 +226,43 @@ await check('touch: rotate to landscape, buttons stay on screen, pause works', a
 });
 await check('touch: no console errors', async () => { must(!m.errors.length, m.errors[0]); });
 
+}
+// ---- online: account save and friends, over a fake of the platform's API
+if (part('online')) {
+const A = await open({ online: true }); await A.load();
+await check('account: progress comes back on a device with empty storage', async () => {
+  await A.p.locator('.name input').fill('Msm فهد'); await A.start('بداية جديدة'); await A.debug('giveQi', 900); const { stage } = await A.st(); must(stage > 0, 'no stage gained');
+  await A.press('Escape'); await A.until(() => JSON.parse(localStorage.getItem('fake:doc'))?.save.qi >= 900);
+  await A.p.evaluate((k) => { addEventListener('pagehide', () => localStorage.removeItem(k)); }, SAVE); await A.p.reload(); await A.ready();
+  await A.start('كمّل'); must((await A.st()).stage === stage, 'stage lost');
+});
+await check('account: a late answer asks before replacing a new game', async () => {
+  const L = await open({ online: true }); await L.ctx.addInitScript(() => { const use = window.claude.use; window.claude.use = (n) => (n === 'db' ? new Promise((ok) => { window.__late = () => use(n).then(ok); }) : use(n)); });
+  await L.p.goto(URL_); await L.ready(); await L.p.evaluate(() => localStorage.setItem('fake:doc', JSON.stringify({ v: 1, sid: 'z', t0: 1, save: { v: 1, qi: 900, rev: 500 } })));
+  await L.start('بداية جديدة'); await L.p.evaluate(() => window.__late()); await L.p.getByRole('button', { name: 'كمّل من القديم' }).click();
+  await L.until(() => window.__game.state().mode === 'play' && window.__game.state().qi >= 900); await L.ctx.close();
+});
+const B = await open({ online: true, ctx: A.ctx }); await B.load();
+await check('friends: two players see each other move, by name', async () => {
+  await B.p.locator('.name input').fill('سعد'); await B.start('كمّل'); await A.until(() => window.__game.state().friends.length === 1, null); await B.until(() => window.__game.state().friends.length === 1);
+  const a = await A.st(); await A.debug('teleport', a.x + 12, a.z); await A.frames(4); const now = await A.st();
+  await B.until(([x, z]) => { const f = window.__game.state().friends[0]; return f && Math.hypot(f.x - x, f.z - z) < 1.5; }, [now.x, now.z]);
+  must((await B.st()).friends[0].name === 'Msm فهد', `name ${(await B.st()).friends[0].name}`);
+});
+await check('friends: the pause list walks you to a friend', async () => {
+  await A.debug('teleport', 300, 120); await A.frames(6); const a = await A.st(); await B.until((x) => Math.abs(window.__game.state().friends[0].x - x) < 2, a.x);
+  await B.press('Escape'); await B.p.getByRole('button', { name: 'روح له' }).click(); await B.until(() => window.__game.state().mode === 'play'); const b = await B.st(); must(Math.hypot(a.x - b.x, a.z - b.z) < 8, 'not beside the friend');
+});
+await check('friends: a boss beaten together falls for both', async () => {
+  const s = await A.debug('lair', 'earth'); for (const g of [A, B]) { await g.debug('teleport', s.x + 10, s.z); await g.until(() => window.__game.state().boss?.engaged); await heal(g); }
+  await A.debug('hurtBoss', 0.2); await B.until(() => { const b = window.__game.state().boss; return b && b.hp < b.maxHp * 0.85; }); await heal(B);
+  await A.debug('hurtBoss', 1); await B.until(() => window.__game.state().bosses.includes('earth'));
+});
+await check('friends: leaving removes the player, and nothing logged an error', async () => {
+  await B.p.close(); await A.until(() => window.__game.state().friends.length === 0); must(!A.errors.length && !B.errors.length, A.errors[0] || B.errors[0]);
+});
+
+}
 await browser.close(); server.close();
 if (temp) rmSync(temp, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failures.length} failed${failures.length ? `: ${failures.join(' | ')}` : ''}`);
