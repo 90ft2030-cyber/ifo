@@ -169,6 +169,71 @@ await check('reload right after the last boss still shows the ending', async () 
 });
 
 }
+// ---------------------------------------------------------------- sword fight
+const arena = async () => { const f = await open(); await f.load(); await f.start('بداية جديدة'); await f.debug('teleport', 791, -360); await f.frames(4); return f; };
+// Rolls and plunges can be over between two polls: watch every frame.
+const onFrame = (g, test, act = 'null') => g.p.evaluate(`new Promise((ok, no) => { const end = performance.now() + 30000, go = () => { const s = window.__game.state(); if (${test}) ok(${act}); else if (performance.now() > end) no(new Error('never happened')); else requestAnimationFrame(go); }; go(); })`);
+if (part('fight')) {
+const f = await arena();
+const state = (k) => f.p.evaluate((k) => window.__game.state()[k], k), calm = () => f.until(() => { const s = window.__game.state(); return s.stamina >= 99 && s.roll < 0 && !s.move && !s.dead && s.grounded; });
+const down = (k) => f.p.keyboard.down(k), up = (k) => f.p.keyboard.up(k);
+await check('fight: R rolls, spends stamina, and it comes back', async () => {
+  await calm(); await f.p.keyboard.press('KeyR', { delay: 60 }); await f.until(() => window.__game.state().stamina < 85); await calm();
+});
+await check('fight: a hit at the start of a roll is a perfect dodge and slows time', async () => {
+  await calm(); const seen = onFrame(f, 's.roll >= 0', "[window.__game.debug.hitMe(20), window.__game.state().hp >= s.hp, window.__game.state().witch > 0]");
+  await f.p.keyboard.press('KeyR', { delay: 60 }); const got = await seen; must(String(got) === 'dodge,true,true', `dodge, unhurt, slowed: ${got}`);
+});
+await check('fight: L parries at the moment of impact, blocks after it, nothing without it', async () => {
+  await calm(); await heal(f); await down('KeyL');
+  const first = await f.p.evaluate(() => new Promise((ok) => { const go = () => (window.__game.state().blocking ? ok(window.__game.debug.hitMe(20)) : requestAnimationFrame(go)); go(); }));
+  await f.frames(12); await f.p.waitForTimeout(600); const second = await f.debug('hitMe', 20); await up('KeyL'); await f.until(() => !window.__game.state().blocking); await f.p.waitForTimeout(600);
+  const third = await f.debug('hitMe', 20); must(first === 'parry' && second === 'block' && third === 'hurt', `${first}, ${second}, ${third}`);
+});
+await check('fight: H eats a pill that heals', async () => {
+  await calm(); await f.debug('setHp', 30); const pills = await state('pills'); await f.press('KeyH'); await f.until(() => window.__game.state().hp > 60); must((await state('pills')) === pills - 1, 'pill not spent');
+});
+await check('fight: K alone thrusts, in the air it plunges', async () => {
+  await calm(); await down('KeyK'); await f.until(() => window.__game.state().move === 'thrust'); await up('KeyK'); await calm();
+  await f.press('Space'); await f.until(() => !window.__game.state().grounded); const seen = onFrame(f, "s.move === 'plunge'"); await f.p.keyboard.press('KeyK', { delay: 60 }); await seen; await calm();
+});
+await check('fight: a second mouse button works while the first is held', async () => {
+  await calm(); await f.p.mouse.move(240, 130); await f.p.mouse.down({ button: 'right' }); await f.until(() => window.__game.state().blocking);
+  const seen = onFrame(f, "s.move === 'thrust'"); await f.p.mouse.down({ button: 'middle' }); await seen; await f.p.mouse.up({ button: 'middle' }); await f.p.mouse.up({ button: 'right' }); await f.until(() => !window.__game.state().blocking);
+});
+await check('fight: difficulty is picked in the pause menu and kept', async () => {
+  await heal(f); await f.debug('teleport', 791, -360); await f.press('Escape'); await f.p.getByRole('button', { name: 'صعب', exact: true }).click(); must((await f.p.evaluate((k) => JSON.parse(localStorage.getItem(k)).diff, SETTINGS)) === 'hard', 'not saved'); await f.press('Escape');
+});
+await f.ctx.close();
+}
+if (part('foes')) {
+const f = await arena(), state = (k) => f.p.evaluate((k) => window.__game.state()[k], k);
+await check('fight: Tab locks on, every kind of enemy fights without errors', async () => {
+  for (const id of await f.debug('foes')) {
+    await f.debug('clearFoes'); await heal(f); await f.debug('foe', id, 6, 0); await f.press('Tab'); must(await state('lock'), `no lock on ${id}`);
+    for (let i = 0; i < 9; i++) { await heal(f); await f.press(i % 3 ? 'KeyJ' : 'KeyK'); await f.p.waitForTimeout(250); }
+    if (await state('lock')) await f.press('Tab');
+  }
+  must(!f.errors.length, f.errors[0]);
+});
+await f.ctx.close();
+}
+// Half the bosses each, so they can run side by side.
+for (const [name, ids] of [['bosses1', ['earth', 'storm', 'demon']], ['bosses2', ['light', 'void', 'gate']]]) if (part(name)) {
+const f = await arena();
+await check(`fight: ${ids} go through its three phases without errors`, async () => {
+  await f.debug('clearFoes'); await f.debug('giveQi', 1e7); // strong enough to outlive a late boss between heals
+  for (const id of ids) {
+    const s = await f.debug('lair', id); await f.debug('teleport', s.x + 9, s.z); await heal(f); await f.until((id) => { const b = window.__game.state().boss; return b?.id === id && b.engaged; }, id);
+    for (const want of [2, 3]) {
+      for (let i = 0; i < 40 && (await f.st()).boss?.phase < want; i++) { await heal(f); await f.debug('hurtBoss', 0.06); await f.frames(2); } // small bites: a critical hit must not skip a phase
+      must((await f.st()).boss?.phase === want, `${id} phase ${(await f.st()).boss?.phase}`);
+      for (let i = 0; i < 8; i++) { await heal(f); await f.p.waitForTimeout(400); }
+    } must(!f.errors.length, `${id}: ${f.errors[0]}`);
+  }
+});
+await f.ctx.close();
+}
 // ---------------------------------------------------------------- bad saves, sandbox
 if (part('saves')) {
 const base = { v: 1, qi: 100, talent: 0, powers: ['time'], rings: {}, quest: 1, bosses: [], crystals: [], visited: ['village'], pos: null, hp: 1, mana: 1, ended: false, hints: 0 };
@@ -217,7 +282,7 @@ await check('touch: talk button opens the dialogue, taps finish it', async () =>
 });
 await check('touch: rotate to landscape, buttons stay on screen, pause works', async () => {
   await m.p.setViewportSize({ width: 844, height: 390 }); await m.frames(5);
-  for (const c of ['.tb.attack', '.tb.jump', '.tb.fly', '.tb.med', '.slot', '.status', '.corner']) {
+  for (const c of ['.tb.attack', '.tb.heavy', '.tb.dodge', '.tb.block', '.tb.lock', '.tb.pill', '.tb.jump', '.tb.fly', '.tb.med', '.slot', '.status', '.corner']) {
     const r = await m.p.locator(c).first().boundingBox();
     must(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= 845 && r.y + r.height <= 391, `${c} off screen ${JSON.stringify(r)}`);
   }

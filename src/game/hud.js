@@ -4,6 +4,7 @@ import { talentRank, xpProgress, ringTotal, rankLetter, stageForQi } from './rul
 import { ICON } from './icons.js';
 import { cleanName } from './save.js';
 import { isAway } from './net.js';
+import { STAMINA } from './moves.js';
 import './hud.css';
 
 const V = new Vector3();
@@ -19,12 +20,18 @@ const HINTS = {
   move: { key: 'WASD للحركة، Shift للجري، والماوس للكاميرا', touch: 'حرّك من يسار الشاشة، ولف الكاميرا من يمينها' },
   jump: { key: 'Space للقفز، ومرتين لفن الخفة', touch: 'زر القفز، ومرتين لفن الخفة' },
   interact: { key: 'اتبع العلامة، وكلّم الشيخ بزر E', touch: 'اتبع العلامة، وكلّم الشيخ بزر الكلام' },
-  attack: { key: 'J أو كليك يسار: ثلاث ضربات بالسيف', touch: 'زر السيف: ثلاث ضربات متتالية' },
+  attack: { key: 'J أو كليك يسار: خمس ضربات متتالية', touch: 'زر السيف: خمس ضربات متتالية' },
+  dodge: { key: 'R للدحرجة. تدحرج قبل الضربة بلحظة ويبطى الوقت', touch: 'زر الدحرجة. اضغطه قبل الضربة بلحظة ويبطى الوقت' },
+  block: { key: 'كليك يمين أو L للصد. صد لحظة الضربة يكسر توازن الوحش', touch: 'زر الصد. اضغطه لحظة الضربة ويكسر توازن الوحش' },
+  heavy: { key: 'K أو V ضربة ثقيلة، وتتغير حسب كم ضربة قبلها', touch: 'الضربة الثقيلة تتغير حسب كم ضربة قبلها' },
+  pill: { key: 'H تاكل حبة شفاء. معك ثلاث، وترجع بقتل الوحوش', touch: 'زر الحبة يشفيك. معك ثلاث، وترجع بقتل الوحوش' },
+  lock: { key: 'Tab يثبّت الكاميرا على وحش واحد', touch: 'زر التثبيت يخلي الكاميرا على وحش واحد' },
   meditate: { key: 'اضغط Q باستمرار عشان تتأمل وتجمع تشي', touch: 'اضغط زر اللوتس باستمرار عشان تتأمل' },
   power: { key: 'رقم 1 يجمّد الزمن حولك', touch: 'زر الساعة يجمّد الزمن حولك' },
   fly: { key: 'زر F للطيران على السيف، Space للصعود، C للنزول', touch: 'زر السيف الطائر. القفز يرفعك والسهم ينزلك' },
 };
-const HINT_ORDER = ['move', 'jump', 'interact', 'attack', 'meditate', 'power'];
+const HINT_ORDER = ['move', 'jump', 'interact', 'attack', 'dodge', 'block', 'heavy', 'pill', 'lock', 'meditate', 'power'];
+const BASIC_HINTS = ['move', 'jump', 'interact', 'attack', 'meditate', 'power']; // a save with hints: 1 has seen these; settings.fight says the combat ones were seen too
 
 export class Hud {
   constructor(g) {
@@ -37,9 +44,9 @@ export class Hud {
 
   #build() {
     const bar = (c, label) => { const fill = el('i'), val = ltr(''), e = el(`div.bar.${c}`, { role: 'meter', 'aria-label': label }, fill, el('span', {}, label), val); return { e, fill, val }; };
-    this.hp = bar('hp', 'الدم'); this.mana = bar('mana', 'المانا'); this.qi = bar('qi', 'التشي');
+    this.hp = bar('hp', 'الدم'); this.mana = bar('mana', 'المانا'); this.qi = bar('qi', 'التشي'); this.stam = bar('stam', 'التحمّل');
     this.rankEl = el('b.rank', { dir: 'ltr' }); this.stageEl = el('strong'); this.talentEl = el('small'); this.ringEl = el('small');
-    this.status = el('section.status', { 'aria-label': 'نافذة الحالة' }, el('header', {}, this.rankEl, el('div', {}, this.stageEl, el('p', {}, this.talentEl, this.ringEl))), this.hp.e, this.mana.e, this.qi.e);
+    this.status = el('section.status', { 'aria-label': 'نافذة الحالة' }, el('header', {}, this.rankEl, el('div', {}, this.stageEl, el('p', {}, this.talentEl, this.ringEl))), this.hp.e, this.mana.e, this.stam.e, this.qi.e);
 
     this.mini = el('canvas.mini', { width: 176, height: 176 }); this.place = el('div.place'); this.withEl = el('div.with'); this.savedEl = el('div.savedmark', { role: 'status' });
     const btn = (icon, label, action) => { const b = el('button.tool', { type: 'button', icon, title: label, 'aria-label': label }); b.addEventListener('click', () => { this.g.audio.play('ui'); action(); }); return b; };
@@ -50,22 +57,24 @@ export class Hud {
     this.quest = el('section.quest', { 'aria-label': 'المهمة' }, el('div.go', {}, this.qArrow, this.qDist), el('div', {}, this.qTitle, this.qText));
 
     this.bossName = el('strong'); this.bossRank = el('b', { dir: 'ltr' }); this.bossFill = el('i'); this.bossLag = el('i.lag');
-    this.bossEl = el('section.boss', {}, el('div', {}, this.bossRank, this.bossName), el('div.track', {}, this.bossLag, this.bossFill, el('u')));
+    this.bossEl = el('section.boss', {}, el('div', {}, this.bossRank, this.bossName), el('div.track', {}, this.bossLag, this.bossFill, el('u')), el('div.poise', {}, this.bossPoise = el('i')));
 
     this.slots = POWER_ORDER.map((id, i) => {
       const d = POWERS[id], cd = el('span.cd', { dir: 'ltr' }), veil = el('em'), b = el('button.slot', { type: 'button', title: `${d.skill}: ${d.desc}`, 'aria-label': `${d.name}: ${d.skill}` }, el('span.ic', { icon: id }), veil, cd, el('kbd', { dir: 'ltr' }, String(i + 1)), el('span.nm', {}, d.name));
       b.style.setProperty('--c', d.color); return { id, b, cd, veil };
     });
-    this.powerRow = el('nav.powers', { 'aria-label': 'القوى' }, ...this.slots.map((s) => s.b));
+    this.powerRow = el('nav.powers', { 'aria-label': 'القوى' }, ...this.slots.map((s) => s.b),
+      this.pillSlot = el('button.slot.pillslot', { type: 'button', title: 'حبة شفاء', 'aria-label': 'حبة شفاء' }, el('span.ic', { icon: 'pill' }), this.pillCount = el('b.count', { dir: 'ltr' }), el('kbd', { dir: 'ltr' }, 'H'), el('span.nm', {}, 'شفاء')));
 
     this.stick = el('div.stick', {}, el('i')); this.btn = {};
     const tb = (id, icon, label) => (this.btn[id] = el(`button.tb.${id}`, { type: 'button', 'aria-label': label }, el('span', { icon }), el('small', {}, label)));
-    this.touch = el('div.touch', {}, this.stick, tb('attack', 'attack', 'ضرب'), tb('jump', 'jump', 'قفز'), tb('fly', 'run', 'جري'), tb('med', 'meditate', 'تأمل'), tb('talk', 'talk', 'كلام'));
+    this.touch = el('div.touch', {}, this.stick, tb('attack', 'attack', 'ضرب'), tb('jump', 'jump', 'قفز'), tb('fly', 'run', 'جري'), tb('med', 'meditate', 'تأمل'), tb('talk', 'talk', 'كلام'), tb('dodge', 'dodge', 'دحرجة'), tb('pill', 'pill', 'شفاء'), tb('block', 'block', 'صد'), tb('heavy', 'heavy', 'ثقيلة'), tb('lock', 'target', 'تثبيت'));
 
     this.prompt = el('div.prompt', {}, el('kbd', { dir: 'ltr' }, 'E'), el('span', {}, 'كلّم')); this.marker = el('div.marker', {}, el('i'), ltr('')); this.labelBox = el('div.labels'); this.nums = el('div.nums');
+    this.lockEl = el('div.lockmark'); this.witchEl = el('div.witch'); this.moveEl = el('div.movename'); this.chainEl = el('div.chain', {}, el('b'), el('span', {}, 'ضربة'));
     for (let i = 0; i < 26; i++) { const n = el('span', { dir: 'rtl' }); this.nums.append(n); this.marks.push(n); } this.nextNum = 0;
     this.toastBox = el('div.toasts', { role: 'status' }); this.hintBox = el('div.hint'); this.bannerEl = el('div.banner', { role: 'status' }); this.flashEl = el('div.flash'); this.fallen = el('div.fallen', {}, el('b', {}, 'سقطت'), el('p', {}, 'التشي حقك محفوظ. ترجع لأقرب مكان زرته…'));
-    this.hud = el('div.hud', {}, this.labelBox, this.marker, this.nums, this.status, this.corner, this.quest, this.bossEl, this.powerRow, this.touch, this.prompt, this.hintBox, this.toastBox);
+    this.hud = el('div.hud', {}, this.witchEl, this.labelBox, this.lockEl, this.chainEl, this.moveEl, this.marker, this.nums, this.status, this.corner, this.quest, this.bossEl, this.powerRow, this.touch, this.prompt, this.hintBox, this.toastBox);
     this.speaker = el('strong'); this.line = el('p'); this.dialog = el('section.dialog', { role: 'dialog' }, this.speaker, this.line, el('span.more', {}, 'اضغط للمتابعة')); this.dialog.addEventListener('click', () => this.g.nextLine());
     this.screen = el('div.screen'); this.root.append(this.flashEl, this.hud, this.fallen, this.bannerEl, this.dialog, this.screen);
     this.show(false);
@@ -73,6 +82,7 @@ export class Hud {
   bind(input) {
     this.slots.forEach((s, i) => input.bindButton(s.b, `p${i}`));
     input.bindButton(this.btn.attack, 'attack'); input.bindButton(this.btn.jump, 'jump'); input.bindButton(this.btn.talk, 'interact');
+    for (const a of ['dodge', 'pill', 'block', 'heavy', 'lock']) input.bindButton(this.btn[a], a); input.bindButton(this.pillSlot, 'pill');
     input.bindButton(this.btn.med, () => (this.g.player.flying ? 'descend' : 'meditate'));
     input.bindButton(this.btn.fly, () => { if (this.g.save.stage >= FLIGHT_STAGE) return 'fly'; input.runLock = !input.runLock; return null; });
     const knob = this.stick.firstChild;
@@ -100,12 +110,23 @@ export class Hud {
   boss(f) { this.bossFoe = f; this.cls(this.bossEl, 'on', !!f); if (f) { this.text(this.bossName, f.name); this.text(this.bossRank, f.rank); this.bossEl.style.setProperty('--c', f.color); } }
 
   // ---- onboarding
-  did(id) { if (this.seen.has(id)) return; this.seen.add(id); if (this.hintId === id) { this.hintId = null; this.hintT = -1.2; this.cls(this.hintBox, 'on', false); } if (HINT_ORDER.every((h) => this.seen.has(h))) this.g.save.hints = 1; }
+  did(id) { if (this.seen.has(id)) return; this.seen.add(id); if (this.hintId === id) { this.hintId = null; this.hintT = -1.2; this.cls(this.hintBox, 'on', false); } if (HINT_ORDER.every((h) => this.seen.has(h)) && !this.g.settings.fight) { this.g.save.hints = 1; this.g.set('fight', 1); } }
   hint(id, force) { if (!force && this.seen.has(id)) return; this.hintId = id; this.hintT = 0; this.text(this.hintBox, HINTS[id][this.g.input.touchMode ? 'touch' : 'key']); this.cls(this.hintBox, 'on', true); }
+  /** Name of the heavy move just used. */
+  move(name) { const e = this.moveEl; e.textContent = name; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+  /** Lock-on mark, hit counter, slow-time tint, boss posture. */
+  #fight() {
+    const { player: pl, combat, cam } = this.g, l = pl.lock, b = this.bossFoe; let on = !!l;
+    if (l) { V.set(l.pos.x, l.pos.y + l.height * 0.55, l.pos.z).project(cam.cam); on = V.z <= 1; if (on) this.style(this.lockEl, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-V.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px)`); }
+    this.cls(this.lockEl, 'on', on); this.cls(this.btn.lock, 'lit', !!l); this.cls(this.witchEl, 'on', combat.witch > 0);
+    const many = combat.chain >= 3; this.cls(this.chainEl, 'on', many); if (many) this.text(this.chainEl.firstChild, String(combat.chain));
+    if (b) { this.style(this.bossPoise, 'transform', `scaleX(${(b.broken > 0 ? 0 : Math.max(0, b.poise / b.poiseMax)).toFixed(3)})`); this.cls(this.bossEl, 'broken', b.broken > 0); }
+  }
   #hints(dt) {
+    if (!this.oldHints) { this.oldHints = true; if (this.g.save.hints) for (const h of BASIC_HINTS) this.seen.add(h); }
     this.cls(this.hintBox, 'away', this.g.bosses.engaged || this.g.player.dead); if (this.g.bosses.engaged) return;
     this.hintT += dt; if (this.hintId) { if (this.hintT > (this.hintId === 'interact' ? 22 : 12)) this.did(this.hintId); return; }
-    if (this.g.save.hints || this.hintT < 0.8) return; const next = HINT_ORDER.find((h) => !this.seen.has(h)); if (next) this.hint(next);
+    if ((this.g.save.hints && this.g.settings.fight) || this.hintT < 0.8) return; const next = HINT_ORDER.find((h) => !this.seen.has(h)); if (next) this.hint(next);
   }
 
   // ---- per frame
@@ -113,6 +134,8 @@ export class Hud {
     const { player: pl, save, world, quests, cam, input, powers, combat, bosses } = this.g, pct = (a, b) => `scaleX(${Math.max(0, Math.min(1, a / b)).toFixed(3)})`;
     this.style(this.hp.fill, 'transform', pct(pl.hp, pl.maxHp)); this.text(this.hp.val, `${num(pl.hp)} / ${num(pl.maxHp)}`); this.cls(this.hp.e, 'low', pl.hp < pl.maxHp * 0.3);
     this.style(this.mana.fill, 'transform', pct(pl.mana, pl.maxMana)); this.text(this.mana.val, `${num(pl.mana)} / ${num(pl.maxMana)}`);
+    this.style(this.stam.fill, 'transform', pct(pl.stamina, STAMINA.max)); this.cls(this.stam.e, 'low', pl.stamina < 22);
+    this.text(this.pillCount, `×${pl.pills}`); this.text(this.btn.pill.lastChild, `شفاء ${pl.pills}`); this.cls(this.pillSlot, 'dry', pl.pills < 1); this.cls(this.btn.pill, 'dry', pl.pills < 1); this.#fight();
     const x = xpProgress(save.qi); this.style(this.qi.fill, 'transform', pct(x, 1)); this.text(this.qi.val, save.stage >= STAGES.length - 1 ? 'MAX' : `${num(save.qi)} / ${num(STAGES[save.stage + 1].need)}`);
     this.text(this.stageEl, STAGES[save.stage].name); this.text(this.rankEl, rankLetter(save.stage)); const tr = talentRank(save.talent); this.text(this.talentEl, `الموهبة ${tr.name}`); const rt = ringTotal(save.rings); this.text(this.ringEl, rt ? `الحلقات ${rt}` : '');
 
@@ -146,8 +169,9 @@ export class Hud {
     const { enemies, player: pl, cam } = this.g, shown = enemies.live.map((f) => ({ f, d: f.pos.distanceTo(pl.pos) })).filter((o) => o.d < 30).sort((a, b) => a.d - b.d).slice(0, 6), keep = new Set();
     for (const { f, d } of shown) {
       V.set(f.pos.x, f.pos.y + f.height + 0.45, f.pos.z).project(cam.cam); if (V.z > 1 || Math.abs(V.x) > 1 || Math.abs(V.y) > 0.98) continue; keep.add(f);
-      let l = this.labels.get(f); if (!l) { const fill = el('i'); l = el('div.foe', {}, el('span', {}, el('b', { dir: 'ltr' }, f.rank), f.name), el('div', {}, fill)); l.fill = fill; this.labels.set(f, l); this.labelBox.append(l); }
+      let l = this.labels.get(f); if (!l) { const fill = el('i'), pz = el('i'); l = el(`div.foe${f.elite ? '.elite' : ''}`, {}, el('span', {}, el('b', { dir: 'ltr' }, f.rank), f.name), el('div', {}, fill), el('div.pz', {}, pz)); if (f.elite) l.style.setProperty('--c', f.elite.color); l.fill = fill; l.pz = pz; this.labels.set(f, l); this.labelBox.append(l); }
       this.style(l, 'transform', `translate(${((V.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px,${((-V.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%,-100%)`); this.style(l, 'opacity', d > 20 && !f.shown ? '0.65' : '1'); this.style(l.fill, 'transform', `scaleX(${(f.hp / f.maxHp).toFixed(3)})`); this.cls(l, 'warn', f.state === 'wind');
+      this.style(l.pz, 'transform', `scaleX(${(f.broken > 0 ? 0 : Math.max(0, f.poise / f.poiseMax)).toFixed(3)})`); this.cls(l, 'broken', f.broken > 0);
     }
     for (const [f, l] of this.labels) if (!keep.has(f)) { l.remove(); this.labels.delete(f); }
   }
@@ -238,8 +262,8 @@ export class Hud {
     const { settings: s, input } = this.g, box = el('div.panel'), row = (l, c) => el('div.row', {}, el('span', {}, l), c), seg = (opts, val, fn) => { const w = el('div.seg', { role: 'group' }); for (const [v, l] of opts) { const b = el('button', { type: 'button', 'aria-pressed': String(v === val) }, l); b.addEventListener('click', () => { for (const c of w.children) c.setAttribute('aria-pressed', String(c === b)); fn(v); this.g.audio.play('ui'); }); w.append(b); } return w; };
     const range = (v, min, max, label, fn) => { const r = el('input', { type: 'range', min, max, step: 0.05, 'aria-label': label }); r.value = v; r.addEventListener('input', () => fn(Number(r.value))); return r; };
     const reset = el('div.reset'), idle = () => reset.replaceChildren(this.button('مسح التقدم', () => reset.replaceChildren(el('p', {}, 'كل شي بينمسح: المرحلة والقوى والحلقات. متأكد؟'), el('div.pair', {}, this.button('امسح', () => this.g.wipe(), 'danger'), this.button('لا', idle))), 'quiet')); idle();
-    const keys = [['WASD', 'حركة'], ['Shift', 'جري'], ['Space', 'قفز'], ['J', 'ضرب'], ['F', 'طيران'], ['C', 'نزول'], ['Q', 'تأمل'], ['E', 'كلام'], ['1-6', 'القوى'], ['M', 'الخريطة']];
-    this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
+    const keys = [['WASD', 'حركة'], ['Shift', 'جري'], ['Space', 'قفز'], ['J', 'ضرب'], ['K', 'ضربة ثقيلة'], ['L', 'صد'], ['R', 'دحرجة'], ['H', 'حبة شفاء'], ['Tab', 'تثبيت'], ['F', 'طيران'], ['C', 'نزول'], ['Q', 'تأمل'], ['E', 'كلام'], ['1-6', 'القوى'], ['M', 'الخريطة']];
+    this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الصعوبة', seg([['easy', 'سهل'], ['normal', 'عادي'], ['hard', 'صعب']], s.diff, (v) => this.g.set('diff', v))), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
       input.touchMode ? '' : el('ul.keys', {}, ...keys.map(([k, l]) => el('li', {}, el('kbd', { dir: 'ltr' }, k), l))), reset); this.open(box, 'pause'); this.friends();
   }
   ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى، وسيف واحد'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. وراء البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }

@@ -38,8 +38,8 @@ export class Progression {
     fx.burst(V, REALM[STAGES[save.stage].realm], foe.boss ? 40 : 10, { speed: 5, size: 0.3, life: 1.8, home: true }); fx.burst(V, foe.color, 16, { speed: 7, up: 3, gravity: 12, size: 0.3 });
     if (foe.boss) this.#bossDown(foe);
     this.gainQi(foe.qi * talentQi(save.talent));
-    if (!foe.boss) { const ring = rollRing(foe.stage); if (ring) this.addRing(ring); }
-    hud.did('kill');
+    if (!foe.boss) { const ring = rollRing(foe.stage, foe.elite ? () => Math.random() * 0.3 : undefined); if (ring) this.addRing(ring); }
+    foe.onDeath?.(); g.player.earnPill(foe.boss ? 99 : foe.elite ? 3 : 1); hud.did('kill');
   }
   addRing(ring) {
     const { save, hud, player: pl, audio, fx } = this.g, open = save.powers.filter((id) => (save.rings[id] || 0) < MAX_RINGS); if (!open.length) return;

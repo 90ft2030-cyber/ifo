@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createWorld } from '../world/world.js';
-import { QUESTS, STAGES, BOSSES, LANDMARKS } from '../data/lore.js';
+import { ENEMIES, QUESTS, STAGES, BOSSES, LANDMARKS } from '../data/lore.js';
 import { stageForQi } from './rules.js';
 import { freshSave, loadSave, storeSave, loadSettings, storeSettings } from './save.js';
 import { Input } from './input.js';
@@ -26,7 +26,7 @@ export class Game {
   constructor(canvas) {
     const touch = coarse();
     this.canvas = canvas; this.mode = 'title'; this.time = 0; this.fps = 60; this.saveT = 0; this.slowFrames = 0; this.scale = 1; this.deadT = 0;
-    this.settings = loadSettings({ quality: touch ? 'low' : 'high', sound: true, volume: 0.8, sensitivity: 1, name: '' });
+    this.settings = loadSettings({ quality: touch ? 'low' : 'high', diff: 'normal', sound: true, volume: 0.8, sensitivity: 1, name: '' });
     const kept = loadSave(), stored = kept && !kept.blank ? kept : null; this.save = kept || freshSave(); this.written = ''; this.has = !!stored; this.settings.name ||= this.save.name; this.save.stage = stageForQi(this.save.qi);
     this.audio = new Sound(this.settings);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
@@ -179,12 +179,14 @@ export class Game {
   state() {
     const { player: p, save } = this, q = QUESTS[save.quest];
     return { x: p.pos.x, y: p.pos.y, z: p.pos.z, hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.round(p.mana), maxMana: p.maxMana, qi: save.qi, stage: save.stage, stageName: STAGES[save.stage].name, talent: save.talent, powers: [...save.powers], rings: { ...save.rings }, flying: p.flying, questId: q ? q.id : null, continent: this.world.continentAt(p.pos.x, p.pos.z), enemies: this.enemies.live.length, paused: ['title', 'pause', 'map'].includes(this.mode), ended: save.ended, fps: Math.round(this.fps),
-      mode: this.mode, dead: p.dead, meditating: p.meditating, grounded: p.grounded, swimming: p.swimming, bosses: [...save.bosses], boss: this.bosses.current ? { id: this.bosses.current.id, hp: this.bosses.current.hp, maxHp: this.bosses.current.maxHp, engaged: this.bosses.current.engaged } : null, friends: this.net.list.map((o) => ({ name: o.d.name, x: o.pos.x, y: o.pos.y, z: o.pos.z, stage: o.d.stage })), cloud: this.cloud.state, room: this.net.state, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
+      mode: this.mode, stamina: Math.round(p.stamina), roll: p.roll, blocking: p.blocking, move: p.swing >= 0 ? p.move.id || `light${p.combo}` : null, pills: p.pills, lock: p.lock?.name || null, witch: this.combat.witch, dead: p.dead, meditating: p.meditating, grounded: p.grounded, swimming: p.swimming, bosses: [...save.bosses], boss: this.bosses.current ? { id: this.bosses.current.id, hp: this.bosses.current.hp, maxHp: this.bosses.current.maxHp, engaged: this.bosses.current.engaged, phase: this.bosses.current.phase } : null, friends: this.net.list.map((o) => ({ name: o.d.name, x: o.pos.x, y: o.pos.y, z: o.pos.z, stage: o.d.stage })), cloud: this.cloud.state, room: this.net.state, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
   }
   debug() {
     return {
       teleport: (x, z) => { this.player.flying = false; this.player.place(x, z); }, giveQi: (n) => this.progression.gainQi(n), unlockPower: (id) => this.progression.unlock(id), killBoss: (id) => this.killBoss(id),
       setHp: (n) => { this.player.hp = Math.min(n, this.player.maxHp); if (n <= 0) this.player.die(); }, completeQuest: () => this.quests.force(),
+      foe: (id, ahead, stage = 0) => { const p = this.player, e = this.enemies.spawn(id, p.pos.x + Math.sin(p.yaw) * ahead, p.pos.z + Math.cos(p.yaw) * ahead, stage); return e.name; }, clearFoes: () => this.enemies.clear(), foes: () => Object.keys(ENEMIES),
+      hitMe: (n) => { const p = this.player; return p.hit(n, { x: p.pos.x + Math.sin(p.yaw) * 2, z: p.pos.z + Math.cos(p.yaw) * 2 }); },
       lair: (id) => { const p = this.bosses.spot(id); return { x: p.x, z: p.z }; }, hurtBoss: (k) => { const b = this.bosses.current; this.combat.strike(b, b.maxHp * k / this.player.power() * 1.1); },
     };
   }

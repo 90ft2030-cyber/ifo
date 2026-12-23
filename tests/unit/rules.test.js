@@ -1,10 +1,11 @@
+import { LIGHT, HEAVY, STAMINA, ROLL, DIFFICULTY } from '../../src/game/moves.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../../src/game/rules.js';
 import { STAGES, RING_STAGE, FLIGHT_STAGE, RANK_LETTERS, BOSSES } from '../../src/data/lore.js';
 
-const COMBO = [0.92, 0.92, 1.45]; // player.js SWINGS
-const hitsToKill = (hp, dmg, roll = 1) => { let n = 0; while (hp > 0) { hp -= Math.max(1, Math.round(COMBO[n % 3] * dmg * roll)); n++; } return n; };
+const COMBO = LIGHT.map((m) => m.mul);
+const hitsToKill = (hp, dmg, roll = 1) => { let n = 0; while (hp > 0) { hp -= Math.max(1, Math.round(COMBO[n % COMBO.length] * dmg * roll)); n++; } return n; };
 
 test('stageForQi: exact thresholds and one short of them', () => {
   assert.equal(R.stageForQi(0), 0);
@@ -46,17 +47,17 @@ test('talent and rings add strength, talent is clamped, ring totals accept every
   assert.deepEqual([R.ringTotal(null), R.ringTotal(4), R.ringTotal([1, 2]), R.ringTotal({ time: 2, earth: 3 })], [0, 4, 2, 5]);
 });
 
-test('balance: an equal-stage enemy dies in 3-5 hits (all damage rolls)', () => {
+test('balance: an equal-stage enemy dies in 7-10 cuts (all damage rolls)', () => {
   for (let s = 0; s <= R.MAX_STAGE; s++) for (const roll of [0.93, 1, 1.07]) {
     const n = hitsToKill(R.enemyStats(s).hp, R.playerStats({ stage: s }).damage, roll);
-    assert.ok(n >= 3 && n <= 5, `stage ${s} roll ${roll}: ${n} hits`);
+    assert.ok(n >= 7 && n <= 10, `stage ${s} roll ${roll}: ${n} hits`);
   }
 });
 
-test('balance: an equal-stage enemy kills the player in about 10 hits', () => {
+test('balance: an equal-stage enemy kills the player in about 7 hits', () => {
   for (let s = 0; s <= R.MAX_STAGE; s++) {
     const n = Math.ceil(R.playerStats({ stage: s }).maxHp / R.enemyStats(s).damage);
-    assert.ok(n >= 9 && n <= 11, `stage ${s}: ${n}`);
+    assert.ok(n >= 6 && n <= 8, `stage ${s}: ${n}`);
   }
 });
 
@@ -85,4 +86,11 @@ test('rank letters: every stage has one, out of range is clamped', () => {
   assert.equal(R.rankLetter(1e9), RANK_LETTERS.at(-1));
   assert.ok(RANK_LETTERS.length >= STAGES.length);
   assert.equal(new Set(RANK_LETTERS).size, RANK_LETTERS.length);
+});
+
+test('moves: hits land inside the swing, costs fit the stamina bar', () => {
+  for (const m of [...LIGHT, ...HEAVY]) assert.ok(m.hits.length && m.hits.every((h, i) => h > (m.hits[i - 1] ?? 0) && h < 1), m.id || 'light');
+  for (const m of HEAVY) assert.ok(m.cost < STAMINA.max / 2, m.id);
+  assert.ok(ROLL.perfect < ROLL.safe && ROLL.safe < ROLL.time && STAMINA.dodge * 4 < STAMINA.max);
+  assert.ok(DIFFICULTY.easy.dmg < DIFFICULTY.normal.dmg && DIFFICULTY.normal.dmg < DIFFICULTY.hard.dmg);
 });
