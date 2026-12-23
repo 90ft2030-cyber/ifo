@@ -3,7 +3,7 @@ import { QUESTS, BOSSES, DIALOGUE, STAGES } from '../data/lore.js';
 
 /** Main story, in order; talk targets, stage goals and boss kills. */
 export class Quests {
-  constructor(g) { this.g = g; this.wait = 0; }
+  constructor(g) { this.g = g; this.wait = 1.5; }
   get current() { return QUESTS[this.g.save.quest] || null; }
   /** World position of the current goal, or null when there is no place to go. */
   place() {
@@ -14,12 +14,13 @@ export class Quests {
   done(q) { const { save } = this.g; return q.type === 'stage' ? save.stage >= q.target : q.type === 'boss' ? save.bosses.includes(q.target) : false; }
   update(dt) {
     if (this.wait > 0) { this.wait -= dt; return; }
-    const q = this.current; if (q && this.done(q)) this.complete();
+    const q = this.current; if (q) { if (this.done(q)) this.complete(); }
+    else if (!this.g.save.ended && !this.g.player?.dead) this.g.finale(); // also after a reload or death right behind the last fight
   }
   complete() {
     const g = this.g, q = this.current; if (!q) return;
     g.save.quest++; this.wait = q.type === 'boss' ? 3.2 : 1.2; g.audio.play('quest'); g.hud.toast(`اكتملت المهمة: ${q.title}`, 'gold');
-    if (q.id === 'q_gate') { g.combat.after(4.2, () => g.finale()); }
+    if (q.id === 'q_gate') this.wait = 4.2; // let the gate open before the ending
     g.persist();
   }
   /** Where the NPC of a landmark stands (its centre when there is none). */
@@ -33,7 +34,7 @@ export class Quests {
   }
   talk(id) {
     const { hud } = this.g, d = DIALOGUE[id], q = this.current;
-    this.g.openDialogue(d.speaker, d.lines, () => { if (q && q === this.current && q.type === 'talk' && q.target === id) this.complete(); });
+    this.g.openDialogue(d.speaker, d.before && !this.g.save.bosses.includes(d.before.boss) ? d.before.lines : d.lines, () => { if (q && q === this.current && q.type === 'talk' && q.target === id) this.complete(); });
     hud.did('interact');
   }
   /** Test hook: satisfy the current quest the honest way. */

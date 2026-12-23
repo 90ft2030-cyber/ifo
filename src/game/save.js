@@ -1,4 +1,7 @@
 // localStorage wrapper. Sandboxed iframes throw on access, so everything is guarded.
+import { POWER_ORDER, BOSSES, QUESTS, DIALOGUE, PLANET } from '../data/lore.js';
+import { MAX_RINGS, MAX_TALENT } from './rules.js';
+
 const KEY = 'world-of-destruction:save', SET = 'world-of-destruction:settings';
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -12,11 +15,17 @@ export const freshSave = () => ({
 export function loadSave() {
   const s = read(KEY);
   if (!s || typeof s !== 'object' || s.v !== 1 || !Number.isFinite(s.qi)) return null;
-  const out = { ...freshSave(), ...s };
-  for (const k of ['powers', 'bosses', 'crystals', 'visited']) if (!Array.isArray(out[k])) out[k] = freshSave()[k];
-  if (!out.rings || typeof out.rings !== 'object') out.rings = {};
-  if (!Array.isArray(out.pos) || !out.pos.every(Number.isFinite)) out.pos = null;
-  return out;
+  // Rebuild field by field: a damaged save must never keep the game from starting.
+  const num = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d), int = (v, lo, hi) => Math.floor(num(v, lo, hi, lo));
+  const list = (v, ok) => (Array.isArray(v) ? [...new Set(v.filter(ok))] : []);
+  const powers = POWER_ORDER.filter((id) => id === 'time' || list(s.powers, () => true).includes(id));
+  const rings = {}; for (const id of powers) { const n = int(s.rings?.[id], 0, MAX_RINGS); if (n) rings[id] = n; }
+  const pos = Array.isArray(s.pos) && s.pos.length === 2 && s.pos.every(Number.isFinite) && Math.hypot(...s.pos) <= PLANET.radius ? s.pos : null;
+  return {
+    v: 1, qi: num(s.qi, 0, 1e9, 0), talent: int(s.talent, 0, MAX_TALENT), powers, rings, quest: int(s.quest, 0, QUESTS.length), pos,
+    bosses: list(s.bosses, (id) => Object.hasOwn(BOSSES, id)), visited: list(s.visited, (id) => Object.hasOwn(DIALOGUE, id)), crystals: list(s.crystals, Number.isInteger),
+    hp: num(s.hp, 0.05, 1, 1), mana: num(s.mana, 0, 1, 1), ended: s.ended === true, hints: num(s.hints, 0, 1e6, 0),
+  };
 }
 export const storeSave = (s) => write(KEY, s);
 export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* storage blocked */ } }

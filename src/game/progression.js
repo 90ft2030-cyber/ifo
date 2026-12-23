@@ -44,7 +44,7 @@ export class Progression {
   addRing(ring) {
     const { save, hud, player: pl, audio, fx } = this.g, open = save.powers.filter((id) => (save.rings[id] || 0) < MAX_RINGS); if (!open.length) return;
     const id = open[Math.floor(Math.random() * open.length)], d = POWERS[id]; save.rings[id] = (save.rings[id] || 0) + 1; pl.refresh();
-    audio.play('ring'); fx.ring(V.copy(pl.pos).setY(pl.pos.y + 1.9), d.color, 2.4, 0.4, 0.8); hud.toast(`خاتم رتبة \u2068${ring.rank}\u2069 انضم لقوة ${d.name} (${save.rings[id]} من ${MAX_RINGS})`, 'gold', d.color); this.g.persist();
+    audio.play('ring'); fx.ring(V.copy(pl.pos).setY(pl.pos.y + 1.9), d.color, 2.4, 0.4, 0.8); hud.toast(`حلقة رتبة \u2068${ring.rank}\u2069 انضمت لقوة ${d.name} (${save.rings[id]} من ${MAX_RINGS})`, 'gold', d.color); this.g.persist();
   }
   unlock(id, quiet = false) {
     const { save, hud, player: pl, fx, audio } = this.g; if (!POWERS[id] || save.powers.includes(id)) return;

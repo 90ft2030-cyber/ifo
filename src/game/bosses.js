@@ -61,7 +61,7 @@ class Boss extends Foe {
     const list = this.phase === 2 ? [...this.kit.moves, ...this.kit.fury, ...this.kit.fury] : this.kit.moves;
     const high = this.g.player.pos.y - this.pos.y > 4.5;        // punish hovering out of reach
     const ok = list.filter((m) => m !== this.last && (!high || m === 'orbs') && (d < 9 || !['slam', 'claw', 'ringout'].includes(m)));
-    const m = high ? 'orbs' : ok[Math.floor(Math.random() * ok.length)] || 'rain';
+    const m = high ? 'orbs' : (d > 20 && Math.random() < 0.5) ? 'rain' : ok[Math.floor(Math.random() * ok.length)] || 'rain'; // no safe sniping from afar
     this.last = m; this.combo = (this.combo + 1) % 3; this.yaw = to; this.g.audio.play('warn');
     const q = this.phase === 2 ? 0.84 : 1, wind = this[m](d, to, q);
     this.busy = wind + 0.35; this.t = this.busy + this.kit.rest * q; this.swingMax = this.swingT = wind / 0.45;

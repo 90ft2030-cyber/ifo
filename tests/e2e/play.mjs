@@ -1,0 +1,223 @@
+// End-to-end play test: serves the built game and plays it with real keys and touch.
+// Built for a slow software renderer: small viewport, low quality, waits on state.
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const { chromium } = createRequire(join(dirname(process.execPath), '../lib/node_modules/'))('playwright');
+const SAVE = 'world-of-destruction:save', SETTINGS = 'world-of-destruction:settings';
+const T = 90_000;
+
+// ---- the page under test: dist/, or a throwaway build when dist/ is older than the sources
+const newest = (p) => (statSync(p).isDirectory() ? Math.max(0, ...readdirSync(p).map((f) => newest(join(p, f)))) : statSync(p).mtimeMs);
+let page = join(ROOT, 'dist/index.html'), temp = null;
+if (!existsSync(page) || statSync(page).mtimeMs < Math.max(newest(join(ROOT, 'src')), newest(join(ROOT, 'index.html')))) {
+  temp = mkdtempSync(join(tmpdir(), 'wod-e2e-'));
+  const { build } = await import('vite');
+  await build({ root: ROOT, configFile: join(ROOT, 'vite.config.js'), logLevel: 'error', build: { outDir: temp, emptyOutDir: true } });
+  page = join(temp, 'index.html');
+  console.log('note: dist/ is missing or stale, testing a fresh build of src/ (run `npm run build` to update dist/)');
+}
+const html = readFileSync(page);
+const frame = '<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style><iframe sandbox="allow-scripts" src="/"></iframe>';
+const server = createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(q.url === '/frame' ? frame : html); });
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const URL_ = `http://127.0.0.1:${server.address().port}/`;
+
+const browser = await chromium.launch();
+const failures = []; let passed = 0;
+
+async function open({ width = 480, height = 270, touch = false, save = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+  await ctx.addInitScript(([s, k, save]) => {
+    try {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1'); localStorage.setItem(s, '{"quality":"low","sound":true}');
+      if (save !== null) localStorage.setItem(k, save);
+    } catch { /* sandboxed */ }
+  }, [SETTINGS, SAVE, save]);
+  const p = await ctx.newPage(); const errors = [], external = [];
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
+  p.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
+  p.on('request', (r) => { if (!r.url().startsWith(URL_) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) external.push(r.url()); });
+  const g = {
+    ctx, p, errors, external,
+    st: () => p.evaluate(() => window.__game.state()),
+    debug: (f, ...a) => p.evaluate(([f, a]) => window.__game.debug[f](...a), [f, a]),
+    until: (fn, arg, timeout = T) => p.waitForFunction(fn, arg, { timeout, polling: 100 }),
+    frames: (n = 3) => p.evaluate((n) => new Promise((ok) => { let k = 0; const f = () => (++k >= n ? ok() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n),
+    press: async (key) => { await p.keyboard.press(key, { delay: 60 }); await g.frames(2); },
+    async load() { await p.goto(URL_); await g.ready(); },
+    async ready() { await g.until(() => window.__game?.ready); },
+    async start(name) { await p.getByRole('button', { name, exact: true }).click(); await g.until(() => window.__game.state().mode === 'play'); },
+    async reload() { await p.reload(); await g.ready(); },
+  };
+  return g;
+}
+
+/** A named check: records the failure and carries on with the next one. */
+async function check(name, fn) {
+  const t = Date.now();
+  try { await fn(); passed++; console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
+  catch (e) { failures.push(name); console.log(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
+}
+const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+const heal = (g) => g.debug('setHp', 1e9);
+
+/** Walk the main story with the debug hook up to the given quest. */
+async function questUntil(g, id) {
+  for (let i = 0; i < 14; i++) {
+    const q = (await g.st()).questId; if (q === id) return;
+    await g.debug('completeQuest'); await g.until((q) => window.__game.state().questId !== q, q);
+  }
+  throw new Error(`never reached ${id}`);
+}
+
+// ---------------------------------------------------------------- desktop, keyboard
+const d = await open();
+await check('boots, title offers a new game', async () => { await d.load(); await d.start('بداية جديدة'); });
+await check('walks to the elder with W, talks with E, first quest done', async () => {
+  await d.p.keyboard.down('KeyW');
+  try { await d.until(() => document.querySelector('.prompt.on')); } finally { await d.p.keyboard.up('KeyW'); }
+  await d.press('KeyE'); await d.until(() => window.__game.state().mode === 'dialogue');
+  for (let i = 0; i < 6 && (await d.st()).mode === 'dialogue'; i++) await d.press('KeyE');
+  must((await d.st()).questId === 'q_qi', `quest is ${(await d.st()).questId}`);
+});
+await check('J kills an enemy and gains qi', async () => {
+  const v = await d.st(); await d.debug('teleport', v.x - 90, v.z); // the village itself is safe
+  const qi = v.qi, end = Date.now() + 2 * T;
+  while ((await d.st()).qi <= qi) { must(Date.now() < end, 'no kill'); await heal(d); await d.press('KeyJ'); }
+});
+await check('Escape pauses (W does nothing), Escape resumes', async () => {
+  await heal(d); await d.press('Escape'); const a = await d.st(); must(a.paused, 'not paused');
+  await d.p.keyboard.down('KeyW'); await d.frames(10); await d.p.keyboard.up('KeyW'); const b = await d.st();
+  must(a.x === b.x && a.z === b.z, 'moved while paused');
+  await d.press('Escape'); must((await d.st()).mode === 'play', 'did not resume');
+});
+await check('M opens and closes the map', async () => {
+  await d.press('KeyM'); must((await d.st()).mode === 'map' && await d.p.locator('.mapbox').isVisible(), 'no map');
+  await d.press('KeyM'); must((await d.st()).mode === 'play', 'map stuck');
+});
+await check('1 casts the time power and spends mana', async () => {
+  const before = (await d.st()).mana; await d.press('Digit1');
+  await d.until((m) => window.__game.state().mana < m, before - 5);
+});
+await check('holding Q meditates and gains qi', async () => {
+  await heal(d); await d.debug('teleport', 791, -360); await d.frames(3); const qi = (await d.st()).qi;
+  await d.p.keyboard.down('KeyQ');
+  try { await d.until((q) => window.__game.state().qi > q + 1, qi); } finally { await d.p.keyboard.up('KeyQ'); }
+});
+await check('breakthrough banner and damage flash cover the screen width', async () => {
+  await d.p.setViewportSize({ width: 480, height: 640 }); await d.frames(2); // taller than the 500 px landscape rules
+  await d.debug('giveQi', 100); await d.until(() => document.querySelector('.banner.go strong'));
+  const w = await d.p.evaluate(() => ({ view: innerWidth, banner: document.querySelector('.banner').offsetWidth, flash: document.querySelector('.flash').classList.add('go') || document.querySelector('.flash').offsetWidth }));
+  await d.p.setViewportSize({ width: 480, height: 270 });
+  must(w.banner === w.view && w.flash === w.view, `viewport ${w.view}, banner ${w.banner}, flash ${w.flash}`);
+});
+await check('F flies on the sword, Space climbs, F lands', async () => {
+  await d.debug('giveQi', 1000); await d.debug('teleport', 0, 0); await heal(d); await d.press('KeyF');
+  must((await d.st()).flying, 'not flying'); const y = (await d.st()).y;
+  await d.p.keyboard.down('Space');
+  try { await d.until((y) => window.__game.state().y > y + 8, y); } finally { await d.p.keyboard.up('Space'); }
+  await d.press('KeyF'); must(!(await d.st()).flying, 'still flying'); await d.until(() => window.__game.state().swimming);
+});
+await check('death respawns at a visited place with qi kept', async () => {
+  const qi = (await d.st()).qi; await d.debug('setHp', 0); must((await d.st()).dead, 'not dead');
+  await d.press('Digit1'); await d.press('KeyF'); must(!(await d.st()).flying, 'flew while dead');
+  await d.until(() => !window.__game.state().dead); const s = await d.st();
+  must(s.hp === s.maxHp && s.qi >= qi && !s.swimming, `hp ${s.hp}/${s.maxHp} qi ${s.qi}/${qi}`);
+});
+await check('reload then continue keeps progress and position', async () => {
+  const a = await d.st(); await d.reload(); await d.start('كمّل'); const b = await d.st();
+  must(b.questId === a.questId && b.stage === a.stage && b.qi >= a.qi, 'progress lost');
+  must(Math.hypot(a.x - b.x, a.z - b.z) < 30, `position ${a.x},${a.z} -> ${b.x},${b.z}`);
+});
+await check('clicking a settings label in the pause menu changes nothing', async () => {
+  await d.press('Escape'); await d.p.getByRole('button', { name: 'صامت', exact: true }).click();
+  const read = () => d.p.evaluate((k) => localStorage.getItem(k), SETTINGS); const before = await read();
+  await d.p.locator('.row > span', { hasText: 'الصوت' }).first().click(); const after = await read();
+  await d.press('Escape'); must(before === after, `${before} -> ${after}`);
+});
+await check('a boss killed early counts, the story runs through to the ending', async () => {
+  await heal(d); await d.debug('killBoss', 'demon'); must((await d.st()).powers.includes('demon'), 'no power');
+  await questUntil(d, 'q_gate'); await heal(d); await d.debug('killBoss', 'gate');
+  await d.until(() => document.querySelector('.screen.ending'), null, 2 * T);
+});
+await check('reload after the ending: continue into free roam', async () => {
+  await d.p.getByRole('button', { name: 'كمّل التجوال' }).click(); await d.reload(); await d.start('كمّل');
+  const s = await d.st(); must(s.ended && s.questId === null, `ended ${s.ended} quest ${s.questId}`); await d.frames(5);
+});
+await check('desktop: no console errors, no external requests', async () => { must(!d.errors.length, d.errors[0]); must(!d.external.length, d.external[0]); });
+await d.ctx.close();
+
+await check('reload right after the last boss still shows the ending', async () => {
+  const g = await open();
+  try {
+    await g.load(); await g.start('بداية جديدة'); await questUntil(g, 'q_gate'); await heal(g); await g.debug('killBoss', 'gate');
+    await g.until(() => window.__game.state().questId === null); await g.reload(); await g.start('كمّل');
+    await g.until(() => document.querySelector('.screen.ending'), null, 30_000);
+  } finally { await g.ctx.close(); }
+});
+
+// ---------------------------------------------------------------- bad saves, sandbox
+const base = { v: 1, qi: 100, talent: 0, powers: ['time'], rings: {}, quest: 1, bosses: [], crystals: [], visited: ['village'], pos: null, hp: 1, mana: 1, ended: false, hints: 0 };
+for (const [name, save] of [['unreadable save', 'garbage{'], ['negative ring count in save', JSON.stringify({ ...base, rings: { time: -1 } })]]) {
+  await check(`${name}: the game still starts`, async () => {
+    const g = await open({ save });
+    try { await g.p.goto(URL_); await g.until(() => window.__game?.ready || document.querySelector('.fatal')); must(await g.p.evaluate(() => !document.querySelector('.fatal')), 'fatal error screen'); }
+    finally { await g.ctx.close(); }
+  });
+}
+await check('runs inside a sandboxed iframe without storage', async () => {
+  const g = await open();
+  try {
+    await g.p.goto(`${URL_}frame`); const f = g.p.frameLocator('iframe');
+    await f.getByRole('button', { name: 'بداية جديدة' }).click({ timeout: T }); await f.locator('.status').waitFor({ timeout: T });
+    must(!g.errors.length, g.errors[0]);
+  } finally { await g.ctx.close(); }
+});
+
+// ---------------------------------------------------------------- phone, touch
+const m = await open({ width: 390, height: 844, touch: true });
+const cdp = await m.ctx.newCDPSession(m.p);
+const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+await check('touch: tap new game', async () => {
+  await m.load(); await m.p.getByRole('button', { name: 'بداية جديدة' }).tap(); await m.until(() => window.__game.state().mode === 'play');
+});
+await check('touch: joystick moves while a second finger jumps', async () => {
+  const a = await m.st(), stick = { x: 70, y: 690, id: 1 }, up = { ...stick, y: 630 };
+  const jb = await m.p.locator('.tb.jump').boundingBox();
+  await touch('touchStart', [stick]); await touch('touchMove', [up]);
+  try {
+    await m.until((z) => Math.abs(window.__game.state().z - z) > 2, a.z);
+    const y = (await m.st()).y;
+    await touch('touchStart', [up, { x: jb.x + jb.width / 2, y: jb.y + jb.height / 2, id: 2 }]);
+    await m.until((y) => window.__game.state().y > y + 0.4, y);
+  } finally { await touch('touchEnd', []); }
+  await m.frames(8); const b = await m.st(); await m.frames(8); const c = await m.st();
+  must(Math.hypot(c.x - b.x, c.z - b.z) < 1.5, 'still walking after release');
+});
+await check('touch: talk button opens the dialogue, taps finish it', async () => {
+  await m.debug('teleport', 619.5, -181); await m.p.locator('.tb.talk').tap(); await m.until(() => window.__game.state().mode === 'dialogue');
+  for (let i = 0; i < 6 && (await m.st()).mode === 'dialogue'; i++) { await m.p.touchscreen.tap(195, 300); await m.frames(3); }
+  must((await m.st()).questId === 'q_qi', 'quest not advanced');
+});
+await check('touch: rotate to landscape, buttons stay on screen, pause works', async () => {
+  await m.p.setViewportSize({ width: 844, height: 390 }); await m.frames(5);
+  for (const c of ['.tb.attack', '.tb.jump', '.tb.fly', '.tb.med', '.slot', '.status', '.corner']) {
+    const r = await m.p.locator(c).first().boundingBox();
+    must(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= 845 && r.y + r.height <= 391, `${c} off screen ${JSON.stringify(r)}`);
+  }
+  await m.p.getByRole('button', { name: 'إيقاف' }).tap(); await m.until(() => window.__game.state().paused);
+  await m.p.getByRole('button', { name: 'كمّل اللعب' }).tap(); await m.until(() => window.__game.state().mode === 'play');
+});
+await check('touch: no console errors', async () => { must(!m.errors.length, m.errors[0]); });
+
+await browser.close(); server.close();
+if (temp) rmSync(temp, { recursive: true, force: true });
+console.log(`\n${passed} passed, ${failures.length} failed${failures.length ? `: ${failures.join(' | ')}` : ''}`);
+process.exit(failures.length ? 1 : 0);

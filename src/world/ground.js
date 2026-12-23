@@ -108,6 +108,7 @@ export function createGround(scene, high, detail) {
   for (const t of [colorTex, shoreTex]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
 
   const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: SOFT_RAMP });
+  mat.addEventListener('dispose', () => { detail.dispose(); heightTex.dispose(); colorTex.dispose(); });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detail }; s.uniforms.uTime = SHARED.uTime; s.uniforms.uNight = SHARED.uNight;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMask; varying vec4 vMask; varying vec3 vW;')

@@ -29,7 +29,7 @@ export class Player {
     const s = playerStats(this.g.save), a = this.hp / this.maxHp, b = this.mana / this.maxMana;
     this.maxHp = s.maxHp; this.maxMana = s.maxMana; this.damage = s.damage;
     this.hp = fill ? s.maxHp : s.maxHp * a; this.mana = fill ? s.maxMana : s.maxMana * b;
-    this.hero.setRings(Object.entries(this.g.save.rings).flatMap(([id, n]) => Array(n).fill(POWERS[id].color))); // the model shows ten per orbit
+    this.hero.setRings(Object.entries(this.g.save.rings).flatMap(([id, n]) => Array(Math.ceil(n / 2.5)).fill(POWERS[id].color))); // at most four a power, so the face stays visible
   }
   get color() { return this.demon > 0 ? POWERS.demon.color : REALM_COLOR[STAGES[this.g.save.stage].realm]; }
   power() { return this.damage * (this.demon > 0 ? 2 : 1); }

@@ -19,7 +19,7 @@ function paint(c, size) {
   if (big) {
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl';
     const text = (s, x, y, px, col = '#1d1522') => { c.font = `700 ${px}px "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif`; c.lineWidth = px * 0.24; c.strokeStyle = 'rgba(255,250,240,.88)'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); };
-    const f = Math.max(11, size * 0.03), s = Math.max(9, size * 0.019);
+    const f = Math.max(11, size * 0.03), s = Math.max(9, size * 0.026);
     for (const o of CONTINENTS) { const up = o.id === 'wasteland' ? 62 : o.id === 'heavenly' ? 78 : o.id === 'demon' ? 95 : 50; text(o.name, X(o.center[0] - (o.id === 'wasteland' ? 185 : 0)), X(o.center[1] - up), o.id === 'dark' ? f * 0.72 : f); }
     text(REGIONS.north, X(cx), X(cz - 205), s, '#3b3350'); text(REGIONS.south, X(cx - 10), X(cz + 108), s, '#3b3350'); text(REGIONS.east, X(cx + 150), X(cz + 28), s, '#3b3350'); text(REGIONS.west, X(cx - 165), X(cz + 22), s, '#3b3350');
   }

@@ -43,6 +43,10 @@ export class Foe {
   }
 }
 
+// Villages are safe: nothing spawns near, chases in or stays inside.
+const HAVENS = ['village', 'sect'].map((id) => { const l = LANDMARKS.find((q) => q.id === id); return { x: l.pos[0], z: l.pos[1], r: l.radius + 10 }; });
+const havenAt = (x, z, pad = 0) => HAVENS.find((h) => Math.hypot(h.x - x, h.z - z) < h.r + pad);
+
 const STYLE = {
   humanoid: { speed: 5.4, range: 2.6, wind: 0.62, rest: 1.0 }, beast: { speed: 7.6, range: 5, wind: 0.55, rest: 1.2 }, demon: { speed: 6.4, range: 7, wind: 0.78, rest: 1.1 },
   celestial: { speed: 6, range: 14, wind: 0.7, rest: 1.4 }, fox: { speed: 8, range: 13, wind: 0.75, rest: 1.3 }, dragon: { speed: 6, range: 8, wind: 0.95, rest: 1.3 },
@@ -57,7 +61,7 @@ class Enemy extends Foe {
     const { player: pl, combat, world } = this.g; dt *= combat.timeAt(this.pos);
     const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz), S = this.style;
     let vx = 0, vz = 0; this.t -= dt;
-    const lost = pl.dead || d > 48;
+    const lost = pl.dead || d > 48 || havenAt(pl.pos.x, pl.pos.z);
     if (this.state === 'idle') {
       if (this.t <= 0) { this.t = 1.5 + Math.random() * 3; this.aim = Math.random() < 0.3 ? null : d < 60 && Math.random() < 0.7 ? to : this.pos.distanceTo(this.home) > 9 ? Math.atan2(this.home.x - this.pos.x, this.home.z - this.pos.z) : Math.random() * 6.28; }
       if (this.aim !== null) { this.turn(this.aim, 4, dt); vx = Math.sin(this.yaw) * 2.2; vz = Math.cos(this.yaw) * 2.2; }
@@ -76,6 +80,7 @@ class Enemy extends Foe {
       if (this.t <= 0) { this.state = 'swing'; this.t = 0.3; }
     } else if (this.state === 'swing') { this.attack = 0.45 + (1 - Math.max(0, this.t) / 0.3) * 0.55; if (this.t <= 0) { this.attack = -1; this.state = 'rest'; this.t = S.rest * (0.7 + Math.random() * 0.6); } }
     else if (this.state === 'rest') { this.turn(to, 3, dt); if (d < 2) { vx = -dx / (d || 1) * 1.5; vz = -dz / (d || 1) * 1.5; } if (this.t <= 0) { this.state = 'chase'; this.t = 0.1; } }
+    const safe = havenAt(this.pos.x, this.pos.z, 3); if (safe) { const ox = this.pos.x - safe.x, oz = this.pos.z - safe.z, o = Math.hypot(ox, oz) || 1; vx = ox / o * S.speed; vz = oz / o * S.speed; }
     this.body(dt, vx, vz, this.state === 'swing' ? 2 : 8);
     this.animate(dt);
   }
@@ -114,7 +119,7 @@ export class Enemies {
     for (let i = 0; i < 6; i++) {
       const a = cam.yaw + (Math.random() - 0.5) * 4.4, d = 26 + Math.random() * 32, x = pl.pos.x + Math.sin(a) * d, z = pl.pos.z + Math.cos(a) * d;
       if (world.continentAt(x, z) !== land || world.heightAt(x, z) < 1) continue;
-      if (LANDMARKS.some((l) => Math.hypot(world.landmarks[l.id].position.x - x, world.landmarks[l.id].position.z - z) < l.radius + 6)) continue;
+      if (LANDMARKS.some((l) => Math.hypot(world.landmarks[l.id].position.x - x, world.landmarks[l.id].position.z - z) < l.radius + 6) || havenAt(x, z, 14)) continue;
       const n = Math.min(1 + Math.floor(Math.random() * 3), this.cap - this.live.length);
       for (let j = 0; j < n; j++) {
         const px = x + (Math.random() - 0.5) * 7, pz = z + (Math.random() - 0.5) * 7; if (world.heightAt(px, pz) < 1) continue;

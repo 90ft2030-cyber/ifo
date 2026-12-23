@@ -100,7 +100,7 @@ export class Game {
   setQuality(q) { if (q === this.settings.quality) return; this.set('quality', q); this.scale = 1; this.#swapWorld(); this.persist(); this.#resize(); }
   #swapWorld() {
     const old = this.scene; this.combat?.clear(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.root.removeFromParent();
-    old.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } });
+    old.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isLight) o.dispose?.(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) u.value.dispose(); m.dispose(); } });
     this.renderer.renderLists.dispose(); this.#buildWorld(); this.fx.points.removeFromParent(); this.fx = new Fx(this); this.progression.buildCrystals(); this.hud.bakeMap();
     for (const id of this.save.bosses) if (id === 'gate') this.world.setGateOpen(true); else this.world.setTombCleared(id);
   }
