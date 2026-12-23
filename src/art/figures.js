@@ -8,33 +8,33 @@ import { drape, egg, getDetail, lock, rod, sculpt, sheet } from './sculpt.js';
 import { artMaterial } from './style.js';
 
 const { sin, cos, PI, abs, max, min, hypot } = Math;
-const SIDES = [[1, B.armL, B.foreL, B.handL, B.thighL, B.shinL, B.footL], [-1, B.armR, B.foreR, B.handR, B.thighR, B.shinR, B.footR]];
-const smooth = (a, b, v) => { const t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mixC = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+export const SIDES = [[1, B.armL, B.foreL, B.handL, B.thighL, B.shinL, B.footL], [-1, B.armR, B.foreR, B.handR, B.thighR, B.shinR, B.footR]];
+export const smooth = (a, b, v) => { const t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const mixC = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
-const chain = (ids, ys) => (x, y, z, o) => {
+export const chain = (ids, ys) => (x, y, z, o) => {
   let i = 0; while (i < ids.length - 1 && y < ys[i + 1]) i++;
   const y0 = ys[i], y1 = ys[i + 1] ?? y0 - 0.3, t = min(1, max(0, (y0 - y) / (y0 - y1)));
   if (t < 0.5 && i > 0) { o[0] = ids[i]; o[1] = ids[i - 1]; o[4] = 0.5 + t; o[5] = 0.5 - t; } else if (t >= 0.5 && i < ids.length - 1) { o[0] = ids[i]; o[1] = ids[i + 1]; o[4] = 1.5 - t; o[5] = t - 0.5; } else { o[0] = ids[i]; o[4] = 1; }
 };
-const hairSkin = (P) => chain([B.head, B.hair1, B.hair2, B.hair3], [P.hairY + 0.12, P.hairY, P.hairY - P.hairLen, P.hairY - 2 * P.hairLen]);
-const skirtSkin = (len) => (x, y, z, o) => {
+export const hairSkin = (P) => chain([B.head, B.hair1, B.hair2, B.hair3], [P.hairY + 0.12, P.hairY, P.hairY - P.hairLen, P.hairY - 2 * P.hairLen]);
+export const skirtSkin = (len) => (x, y, z, o) => {
   const v = min(1, max(0, -y / len) * 1.6), l = hypot(x, z) || 1, c = z / l, s = x / l;
   o[0] = B.hips; o[4] = 1 - v; o[1] = c > 0 ? B.skF : B.skB; o[5] = v * c * c; o[2] = s > 0 ? B.skL : B.skR; o[6] = v * s * s;
 };
-function done(b, P) { return { geometry: mergeVertices(b.build()), inverses: boneOrigins(P).map((v) => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z)), P }; }
+export function done(b, P) { return { geometry: mergeVertices(b.build()), inverses: boneOrigins(P).map((v) => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z)), P }; }
 /** Add a sculpture made in standing-pose coordinates. */
-const put = (b, prims, step, color, o = {}) => { const { geo, skin } = sculpt(prims, step, o.most); b.add(geo, color, { bone: 0, skin, ...o }); };
+export const put = (b, prims, step, color, o = {}) => { const { geo, skin } = sculpt(prims, step, o.most); b.add(geo, color, { bone: 0, skin, ...o }); };
 
 /** Hand closed around a grip that runs along z through (0, -0.06, 0.02) of the hand bone. */
-function hand(H, s, bone, k = 1) {
+export function hand(H, s, bone, k = 1) {
   const p = (x, y, z) => [H.x + s * x * k, H.y + y * k, H.z + z * k], out = [egg(p(0.018, -0.04, 0.014), [0.016 * k, 0.043 * k, 0.038 * k], bone, 0.014 * k), rod(p(0.006, 0.02, 0), p(0.012, -0.02, 0.008), 0.026 * k, 0.024 * k, bone, 0.02 * k)];
   for (let i = 0; i < 4; i++) { const z = 0.045 - i * 0.02, q = (getDetail() > 1.3 ? 0.0112 : 0.0092) * k; out.push(rod(p(0.024, -0.055, z), p(0.02, -0.09, z), q * 1.1, q, bone, 0.008 * k), rod(p(0.02, -0.09, z), p(-0.012, -0.093, z), q, q, bone, 0.006 * k), rod(p(-0.012, -0.093, z), p(-0.024, -0.066, z), q, q * 0.8, bone, 0.005 * k)); }
   out.push(rod(p(0.012, -0.018, 0.038), p(-0.012, -0.04, 0.056), 0.013 * k, 0.0105 * k, bone, 0.012 * k), rod(p(-0.012, -0.04, 0.056), p(-0.024, -0.064, 0.05), 0.0105 * k, 0.0085 * k, bone, 0.006 * k));
   return out;
 }
 
-function faceTexture(draw) {
+export function faceTexture(draw) {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.lineCap = 'round'; x.lineJoin = 'round'; draw(x);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
@@ -65,13 +65,13 @@ function humanFace(x, { iris = ['#4a1508', '#c4501a', '#ffc36a'], brow = 1, mark
   if (!mark) return;
   x.fillStyle = '#e8402a'; x.beginPath(); x.moveTo(512, 296); x.quadraticCurveTo(532, 338, 512, 392); x.quadraticCurveTo(492, 338, 512, 296); x.fill(); // mark on the brow
 }
-const headPrims = (O, k = 1) => {
+export const headPrims = (O, k = 1) => {
   const p = (x, y, z) => [O.x + x * k, O.y + y * k, O.z + z * k], h = B.head;
   return [egg(p(0, 0.178, -0.012), [0.086 * k, 0.098 * k, 0.102 * k], h, 0.03), rod(p(0, 0.13, 0.026), p(0, 0.07, 0.058), 0.066 * k, 0.021 * k, h, 0.05 * k), rod(p(0.05, 0.12, 0.0), p(0.018, 0.074, 0.046), 0.026 * k, 0.018 * k, h, 0.03 * k), rod(p(-0.05, 0.12, 0.0), p(-0.018, 0.074, 0.046), 0.026 * k, 0.018 * k, h, 0.03 * k),
     rod(p(0, 0.135, 0.086), p(0, 0.112, 0.102), 0.006 * k, 0.0085 * k, h, 0.016 * k), egg(p(0.084, 0.136, -0.006), [0.012 * k, 0.028 * k, 0.017 * k], h, 0.008), egg(p(-0.084, 0.136, -0.006), [0.012 * k, 0.028 * k, 0.017 * k], h, 0.008)];
 };
 /** Front of the head as its own patch carrying the painted face. */
-function facePatch(O, prims, { half = 0.11, cy = 0.139, lift = 0.0016 } = {}) {
+export function facePatch(O, prims, { half = 0.11, cy = 0.139, lift = 0.0016 } = {}) {
   const { geo } = sculpt(prims, 0.006, 0.008), g = geo.toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, pos = [], nor = [], uv = [];
   for (let i = 0; i < p.count; i += 3) {
     if ([0, 1, 2].some((k) => n.getZ(i + k) < 0.12 || p.getZ(i + k) - O.z < 0.03)) continue;
@@ -84,7 +84,7 @@ function faceMesh(f, texture) {
   const m = new THREE.Mesh(f, artMaterial({ figure: 1, map: texture, transparent: true, glow: false, side: THREE.FrontSide, body: 'lit = dot(N, uSun)*.5 + .62; base *= vec3(1.06,1.,.97);' })); m.material.depthWrite = false; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.renderOrder = 2; return m;
 }
 /** Soft round shading for faces, so the nose and jaw never cast dirty shadows. */
-const roundFace = (geo, O, k = 0.75) => { const p = geo.attributes.position, n = geo.attributes.normal, N = new THREE.Vector3(), R = new THREE.Vector3(); for (let i = 0; i < p.count; i++) if (p.getZ(i) > O.z) { R.set(p.getX(i) - O.x, p.getY(i) - O.y - 0.14, p.getZ(i) - O.z + 0.05).normalize(); N.fromBufferAttribute(n, i).lerp(R, k).normalize(); n.setXYZ(i, N.x, N.y, N.z); } return geo; };
+export const roundFace = (geo, O, k = 0.75) => { const p = geo.attributes.position, n = geo.attributes.normal, N = new THREE.Vector3(), R = new THREE.Vector3(); for (let i = 0; i < p.count; i++) if (p.getZ(i) > O.z) { R.set(p.getX(i) - O.x, p.getY(i) - O.y - 0.14, p.getZ(i) - O.z + 0.05).normalize(); N.fromBufferAttribute(n, i).lerp(R, k).normalize(); n.setXYZ(i, N.x, N.y, N.z); } return geo; };
 
 const SKIN = '#f7d3b8', HAIR = '#1b1622', ROBE = '#2a2440', INNER = '#efe6da', TRIM = '#ff8a35', GOLD = '#e9b44c', LEATHER = '#2b2230';
 
