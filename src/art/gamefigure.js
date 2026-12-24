@@ -6,7 +6,7 @@ import { NOISE } from './style.js';
 
 /** How coarse each figure is sculpted: [high, low] quality. */
 export const DETAIL = {
-  hero: [1.5, 2.3], bandit: [1.9, 3], demon: [2, 3.6], elf: [2.05, 3.6], celestial: [2.25, 3.6], elder: [1.9, 3.4], master: [2, 3.4], golem: [2.1, 3.4], reaper: [2, 3.4], fox: [2.1, 3.6], beast: [1.9, 3.4], dragon: [1.9, 3.4],
+  hero: [1.5, 2.3], bandit: [1.9, 3], demon: [2, 3.6], elf: [2.05, 3.6], celestial: [2.25, 3.6], elder: [1.9, 3.4], master: [2, 3.4], golem: [2.1, 3.4], reaper: [2, 3.4], ruin: [2, 3.4], fox: [2.1, 3.6], beast: [1.9, 3.4], dragon: [1.9, 3.4],
 };
 /** Sculpt at a coarser detail and put it back. */
 export function makeAt(d, make) { setDetail(d); try { return make(); } finally { setDetail(1); } }

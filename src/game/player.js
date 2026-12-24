@@ -26,7 +26,7 @@ export class Player {
     this.blocking = false; this.blockT = 0; this.blockGap = 1; this.canParry = false; this.blockAim = null; this.lock = null;
     this.pills = PILLS.max; this.pillT = 0; this.pillKills = 0;
     this.meditating = false; this.medLock = 0; this.hurt = 0; this.invuln = 1.5; this.dead = false; this.deadT = 0; this.demon = 0; this.dash = 0;
-    this.sinceHit = 9; this.glow = 0; this.hero.setDemonForm(false); this.bank = this.lean = 0;
+    this.held = 0; this.downed = false; this.sinceHit = 9; this.glow = 0; this.hero.setDemonForm(false); this.bank = this.lean = 0;
   }
   refresh(fill = false) {
     const s = playerStats(this.g.save), a = this.hp / this.maxHp, b = this.mana / this.maxMana;
@@ -35,7 +35,7 @@ export class Player {
     this.hero.setRings(Object.entries(this.g.save.rings).flatMap(([id, n]) => Array(Math.ceil(n / 2.5)).fill(POWERS[id].color))); // at most four a power, so the face stays visible
   }
   get color() { return this.demon > 0 ? POWERS.demon.color : REALM_COLOR[STAGES[this.g.save.stage].realm]; }
-  power() { return this.damage * (this.demon > 0 ? 1.6 : 1); }
+  power() { return this.damage * (this.demon > 0 ? 1.6 : 1) * (this.g.fate.awake ? 1.6 : 1); }
   heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
   place(x, z, y = null) {
     this.pos.set(x, y ?? Math.max(this.g.solids.floor(x, 1e4, z), SWIM), z); this.vel.set(0, 0, 0);
@@ -46,7 +46,7 @@ export class Player {
 
   /** Returns 'dodge' | 'parry' | 'block' | 'hurt', or undefined when nothing connected. */
   hit(dmg, from, foe = null, shot = false) {
-    if (this.dead || this.g.mode !== 'play') return;
+    if (this.dead || this.held > 0 || this.g.mode !== 'play') return;
     const g = this.g;
     if (this.roll >= 0 && this.roll < ROLL.safe) {
       if (this.roll < ROLL.perfect && !this.perfected) {
@@ -89,7 +89,7 @@ export class Player {
     return 'hurt';
   }
   die() {
-    if (this.dead) return;
+    if (this.dead || this.g.fate.fall()) return;
     this.hp = 0; this.dead = true; this.deadT = 0; this.flying = false; this.meditating = false; this.swing = this.roll = -1; this.blocking = false; this.lock = null; this.vel.x = this.vel.z = 0;
     if (this.demon > 0) { this.demon = 0; this.hero.setDemonForm(false); }
     this.g.audio.play('death'); this.g.gear.drop(); this.g.onDeath();
@@ -100,6 +100,7 @@ export class Player {
     for (const k of ['invuln', 'medLock', 'comboWait', 'afterRoll', 'stamT']) this[k] = Math.max(0, this[k] - dt);
     this.hurt = Math.max(0, this.hurt - dt * 3.5); this.sinceHit += dt;
     if (this.dead) { this.deadT += dt; input.age(dt); this.#fall(dt); this.#animate(dt); return; }
+    if (this.held > 0) { this.held -= dt; this.deadT += dt; this.flying = this.meditating = this.blocking = false; this.swing = this.roll = -1; this.vel.x = this.vel.z = 0; this.speed = 0; input.age(dt); this.#fall(dt); this.#animate(dt); return; } // the story has hold of them
     if (this.demon > 0) {
       this.demon -= dt;
       if (Math.random() < dt * 40) fx.swirl(this.pos, POWERS.demon.color, 0.9, 1.4, 1, { up: 3, inward: 0.2, size: 0.26, life: 0.6 });
@@ -371,7 +372,7 @@ export class Player {
   #animate(dt) {
     this.#aura(dt); this.#pose();
     this.pivot.rotation.set(this.lean, this.yaw, this.bank);
-    this.hero.update(dt, { speed: this.speed, grounded: this.grounded || this.swimming, flying: this.flying, attack: this.swing >= 0 ? (this.move.id === 'plunge' ? 0.45 : Math.min(1, this.swing)) : this.blocking ? 0.3 : -1, combo: this.swing >= 0 ? this.move.pose : 1, hurt: this.hurt, dead: this.dead ? Math.min(1, this.deadT / 0.9) : 0, meditating: this.meditating || (this.roll >= 0 && this.roll < ROLL.time * 0.75) });
+    this.hero.update(dt, { speed: this.speed, grounded: this.grounded || this.swimming, flying: this.flying, attack: this.swing >= 0 ? (this.move.id === 'plunge' ? 0.45 : Math.min(1, this.swing)) : this.blocking ? 0.3 : -1, combo: this.swing >= 0 ? this.move.pose : 1, hurt: this.hurt, dead: this.dead || this.downed ? Math.min(1, this.deadT / 0.9) : 0, meditating: this.meditating || (this.roll >= 0 && this.roll < ROLL.time * 0.75) });
     this.g.gear.pose(); this.pivot.visible = !(this.g.cam.clear < 1.4);
   }
 }

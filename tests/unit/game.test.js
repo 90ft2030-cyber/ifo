@@ -59,12 +59,20 @@ test('quests: a boss killed early counts when its quest arrives, one step at a t
   g.quests.update(9); g.quests.update(0.1); assert.equal(g.save.quest, 3, 'the sect talk does not complete by itself');
 });
 
-test('quests: completing q_gate queues one ending; nothing after the last quest', () => {
-  const g = game({ ...freshSave(), quest: QUESTS.length - 1, bosses: ['gate'] });
+test('quests: completing the last quest queues one ending; nothing after the last quest', () => {
+  const g = game({ ...freshSave(), quest: QUESTS.length - 1, bosses: ['gate', 'ruin'] });
   g.finale = () => { g.finales++; g.save.ended = true; };
-  g.quests.update(9); g.quests.update(0.1); assert.equal(g.save.quest, QUESTS.length); assert.equal(g.finales, 0, 'the gate opens first');
+  g.quests.update(9); g.quests.update(0.1); assert.equal(g.save.quest, QUESTS.length); assert.equal(g.finales, 0, 'the quest is told first');
   g.quests.update(9); g.quests.update(0.1); g.quests.update(0.1); g.quests.complete(); assert.equal(g.finales, 1);
-  const late = game({ ...freshSave(), quest: QUESTS.length, bosses: ['gate'] }); late.quests.update(9); late.quests.update(0.1); assert.equal(late.finales, 1, 'ending still comes after a reload');
+  const late = game({ ...freshSave(), quest: QUESTS.length, bosses: ['gate', 'ruin'] }); late.quests.update(9); late.quests.update(0.1); assert.equal(late.finales, 1, 'ending still comes after a reload');
+});
+
+test('quests: a save that finished the story at the gate goes on to the new chapters', () => {
+  const s = bad({ quest: 9, bosses: ['gate'], ended: true }); assert.equal(s.ended, false); assert.equal(s.fate, 0);
+  const g = game(s); g.quests.update(9); g.quests.update(0.1); assert.equal(QUESTS[s.quest].id, 'q_doom'); assert.equal(g.finales, 0);
+  s.fate = 2; g.quests.update(0.1); assert.equal(QUESTS[s.quest].id, 'q_ruin');
+  assert.equal(bad({ bosses: ['ruin'], ended: true }).ended, true); for (const [v, want] of [[-3, 0], ['x', 0], [9, 2]]) assert.equal(bad({ fate: v }).fate, want);
+  const busy = game({ ...freshSave(), quest: QUESTS.length, bosses: ['ruin'] }); busy.fate = { last: {} }; busy.quests.update(9); busy.quests.update(0.1); assert.equal(busy.finales, 0, 'the last blow comes first');
 });
 
 test('rings stop at 10 per power and only go to owned powers', () => {

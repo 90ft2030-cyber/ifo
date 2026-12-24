@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-// The eyes in the sky. They open four times in the whole story, and close the moment you look straight at them.
-const STAGE_AT = [0, 0, 17, 18], AWAY = 620, SIZE = 210, D = new THREE.Vector3(), L = new THREE.Vector3();
+// The eyes in the sky. They open four times in the whole story: twice they close the moment you look straight at them, twice they come to save you (fate.js).
+const AWAY = 620, SIZE = 210, D = new THREE.Vector3(), L = new THREE.Vector3();
 const FS = `
 uniform float uOpen, uTime, uK; varying vec2 vUv;
 float eye(vec2 p, out vec3 col){
@@ -30,20 +30,24 @@ export class Eyes {
   reset() { this.#drop(); this.wait = 5; }
   #drop() { if (!this.mesh) return; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; }
 
-  open() {
-    this.#drop(); const { cam, root, audio, save } = this.g, m = this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 2, SIZE), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FS, uniforms: { uOpen: { value: 0 }, uTime: { value: 0 }, uK: { value: 0 } }, transparent: true, depthWrite: false, fog: false }));
+  close() { this.closing = true; }
+  /** Where one of the two eyes is, k = -1 or 1. */
+  at(k) { return this.mesh ? this.mesh.localToWorld(new THREE.Vector3(k * SIZE * 0.54, 0, 0)) : new THREE.Vector3(0, 300, 0); }
+  /** stay: look on until close() is called. */
+  open(stay = false) {
+    this.#drop(); this.stay = stay; const { cam, root, audio, save } = this.g, m = this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 2, SIZE), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FS, uniforms: { uOpen: { value: 0 }, uTime: { value: 0 }, uK: { value: 0 } }, transparent: true, depthWrite: false, fog: false }));
     m.frustumCulled = false; m.renderOrder = -50; this.yaw = cam.yaw + 0.12; this.t = 0; this.k = 0; this.gaze = 0; this.closing = false; root.add(m); audio.play('witch'); this.g.hud.toast('سكت كل شي... أحد يناظرك من فوق', 'boss'); save.gear.eyes = Math.min(4, (save.gear.eyes || 0) + 1); this.g.persist();
   }
   /** Is it time for the next of the four? */
   #due() {
-    const { save, player: pl, combat, bosses, events } = this.g, n = save.gear.eyes || 0; if (n > 3 || !pl.grounded || pl.dead || bosses.engaged || events.gate || events.trial || combat.chainT > 0) return false;
-    if (n === 0) return save.quest > 0; if (n === 1) return !!save.gear.fruit; return save.stage >= STAGE_AT[n];
+    const { save, player: pl, combat, bosses, events } = this.g, n = save.gear.eyes || 0; if (n > 1 || !pl.grounded || pl.dead || bosses.engaged || events.gate || events.trial || this.g.fate.doom || combat.chainT > 0) return false;
+    if (n === 0) return save.quest > 0; return !!save.gear.fruit;
   }
   update(dt) {
     if (!this.mesh) { if ((this.wait -= dt) <= 0) { this.wait = 2; if (this.#due()) { this.open(); this.wait = 40; } } return; }
-    const { cam } = this.g, c = cam.cam, u = this.mesh.material.uniforms; this.t += dt; if (this.t > 11) this.closing = true;
+    const { cam } = this.g, c = cam.cam, u = this.mesh.material.uniforms; this.t += dt; if (!this.stay && this.t > 11) this.closing = true;
     D.set(Math.sin(this.yaw), 0.235, Math.cos(this.yaw)).normalize(); this.mesh.position.copy(c.position).addScaledVector(D, AWAY); this.mesh.lookAt(c.position); c.getWorldDirection(L);
-    if (this.t > 1.6 && L.dot(D) > 0.965) this.gaze += dt; if (this.gaze > 0.7) this.closing = true;
+    if (!this.stay && this.t > 1.6 && L.dot(D) > 0.965) this.gaze += dt; if (this.gaze > 0.7) this.closing = true;
     this.k = Math.max(0, Math.min(1, this.k + dt * (this.closing ? -7 : 0.7))); u.uOpen.value = this.k * this.k * (3 - 2 * this.k) * (Math.sin(this.t * 1.7) > 0.985 ? 0.3 : 1); u.uK.value = Math.min(1, this.k * 3); u.uTime.value = this.t;
     if (this.closing && this.k <= 0) this.#drop();
   }

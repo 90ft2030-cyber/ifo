@@ -72,6 +72,9 @@ async function check(name, fn) {
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
 const heal = (g) => g.debug('setHp', 1e9);
 
+/** Wait for a conversation and read it to its end. */
+async function talk(g) { await g.until(() => window.__game.state().mode === 'dialogue'); for (let i = 0; i < 9 && (await g.st()).mode === 'dialogue'; i++) await g.press('Enter'); must((await g.st()).mode === 'play', 'still talking'); }
+
 /** Walk the main story with the debug hook up to the given quest. */
 async function questUntil(g, id) {
   for (let i = 0; i < 14; i++) {
@@ -150,10 +153,11 @@ await check('clicking a settings label in the pause menu changes nothing', async
 await check('a boss killed early counts, the story runs through to the ending', async () => {
   await heal(d); await d.debug('killBoss', 'demon'); must((await d.st()).powers.includes('demon'), 'no power');
   await questUntil(d, 'q_gate'); await heal(d); await d.debug('killBoss', 'gate');
+  await d.until(() => window.__game.state().questId === 'q_ruin'); await heal(d); await d.debug('killBoss', 'ruin'); await talk(d); await d.press('KeyJ');
   await d.until(() => document.querySelector('.screen.ending'), null, 2 * T);
 });
 await check('reload after the ending: continue into free roam', async () => {
-  await d.p.getByRole('button', { name: 'كمّل التجوال' }).click(); await d.reload(); await d.start('كمّل');
+  await d.p.getByRole('button', { name: 'ارجع لعالمك قبل الضربة' }).click(); await d.reload(); await d.start('كمّل');
   const s = await d.st(); must(s.ended && s.questId === null, `ended ${s.ended} quest ${s.questId}`); await d.frames(5);
 });
 await check('desktop: no console errors, no external requests', async () => { must(!d.errors.length, d.errors[0]); must(!d.external.length, d.external[0]); });
@@ -162,7 +166,7 @@ await d.ctx.close();
 await check('reload right after the last boss still shows the ending', async () => {
   const g = await open();
   try {
-    await g.load(); await g.start('بداية جديدة'); await questUntil(g, 'q_gate'); await heal(g); await g.debug('killBoss', 'gate');
+    await g.load(); await g.start('بداية جديدة'); await questUntil(g, 'q_gate'); await heal(g); await g.debug('killBoss', 'gate'); await g.until(() => window.__game.state().questId === 'q_ruin'); await heal(g); await g.debug('killBoss', 'ruin'); await talk(g);
     await g.until(() => window.__game.state().questId === null); await g.reload(); await g.start('كمّل');
     await g.until(() => document.querySelector('.screen.ending'), null, 30_000);
   } finally { await g.ctx.close(); }
@@ -236,6 +240,35 @@ await check(`fight: ${ids} go through its three phases without errors`, async ()
   }
 });
 await f.ctx.close();
+}
+// ---------------------------------------------------------------- the end of the story
+if (part('finale')) {
+const old = { v: 1, qi: 30000, talent: 10, powers: ['time', 'earth', 'storm', 'demon', 'light', 'void'], rings: {}, quest: 9, bosses: ['earth', 'storm', 'demon', 'light', 'void', 'gate'], crystals: [], visited: ['village'], pos: [791, -360], hp: 1, mana: 1, ended: true, hints: 1, rev: 5, blank: false, name: '', gear: { kind: 'sword', own: ['sp_dawn', 'sb_ember'], slots: ['sp_dawn', 'sb_ember'], cur: 1, trials: 99, eyes: 2 } };
+const F = await open({ save: JSON.stringify(old) }); await F.load(); await F.p.getByRole('button', { name: 'كمّل', exact: true }).click(); await F.until(() => window.__game.state().mode === 'play');
+await check('finale: a finished old save meets both dooms by itself; each leaves one breath and is survived', async () => {
+  must((await F.st()).questId === 'q_doom', (await F.st()).questId); const far = await F.debug('gateAt', 0); await F.debug('teleport', far.x + 40, far.z); await F.p.evaluate(() => { window.__low = []; window.__keep = setInterval(() => { const g = window.__game, s = g.state(); g.debug.clearFoes(); if (s.doom === null && s.fate < 2) g.debug.calm(); if (s.doom === 0) g.debug.setHp(1e9); if (s.doom >= 2 && s.hp < 5) window.__low[s.fate] = 1; }, 60); });
+  for (const n of [1, 2]) await F.until((n) => window.__game.state().fate === n, n); /* the second may start at once */ await F.p.evaluate(() => clearInterval(window.__keep));
+  const s = await F.st(), low = await F.p.evaluate(() => window.__low); must(low[0] && low[1], 'never brought down to one breath'); must(s.hp > s.maxHp * 0.9 && !s.downed && !s.dead, `hp ${s.hp}`); await F.until(() => window.__game.state().questId === 'q_ruin');
+});
+await check('finale: found weapons break on him, the first death wakes the blood weapon, the second is a real one', async () => {
+  const at = await F.debug('lair', 'gate'); await F.debug('teleport', at.x + 9, at.z); await talk(F);
+  for (let i = 0; i < 200 && (await F.st()).weapon; i++) { await heal(F); const s = await F.st(); if (s.stamina > 30) await F.press('KeyJ'); if (i % 20 === 19) await F.press('KeyT'); await F.debug('teleport', at.x + 2.5, at.z); }
+  let s = await F.st(); must(!s.weapon, 'the found weapon is still whole'); must(s.boss.hp === s.boss.maxHp, 'a found weapon cut him');
+  await F.debug('setHp', 0); await F.until(() => window.__game.state().downed); must(!(await F.st()).dead, 'died for real'); await talk(F); s = await F.st(); must(s.awake && s.hp === s.maxHp && s.boss.engaged, 'did not rise'); must(s.own.length === 2 && !s.grave, 'lost the bag');
+  await F.debug('setHp', 0); await F.until(() => window.__game.state().dead); await F.until(() => !window.__game.state().dead); s = await F.st(); must(!s.awake && !s.bosses.includes('ruin'), 'the fight did not start over');
+});
+await check('finale: he strikes first even a player who never falls, then dies; one swing ends the world', async () => {
+  const at = await F.debug('lair', 'gate'); await F.debug('teleport', at.x + 9, at.z); await talk(F);
+  const bite = async (end) => { for (let i = 0; i < 200 && !(await F.p.evaluate(end)); i++) { await heal(F); await F.debug('hurtBoss', 0.06); await F.frames(2); } };
+  await bite('window.__game.state().downed'); must((await F.st()).boss.hp > 0, 'he died before the awakening'); await talk(F); await bite('window.__game.state().last !== null'); await talk(F); await F.press('KeyJ');
+  await F.until(() => document.querySelector('.screen.ending')); await F.p.getByRole('button', { name: 'ارجع لعالمك قبل الضربة' }).click(); await F.frames(4);
+  const s = await F.st(); must(s.mode === 'play' && s.ended && s.questId === null && !s.awake, JSON.stringify(s).slice(0, 200)); must(!F.errors.length, F.errors[0]);
+});
+await check('finale: a quality switch in the middle of a doom lets go of the player', async () => {
+  await F.debug('teleport', 791, -360); await F.debug('doom', 0); await F.frames(3); await F.until(() => { window.__game.debug.setHp(1e9); return window.__game.state().doom >= 2; }); await F.press('Escape'); await F.p.getByRole('button', { name: 'عالية', exact: true }).click(); await F.press('Escape');
+  const a = await F.st(); must(a.doom === null && !a.downed, 'still held'); await F.p.keyboard.down('KeyW'); await F.p.waitForTimeout(2500); await F.p.keyboard.up('KeyW'); const b = await F.st(); must(Math.hypot(a.x - b.x, a.z - b.z) > 0.5, 'cannot move');
+});
+await F.ctx.close();
 }
 // ---------------------------------------------------------------- bad saves, sandbox
 if (part('saves')) {

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { STAGES, POWERS, POWER_ORDER, QUESTS, NEXT_WORLDS, ELDER_TIME, LANDMARKS, PLANET, CONTINENTS, FLIGHT_STAGE, REGIONS } from '../data/lore.js';
+import { STAGES, POWERS, POWER_ORDER, QUESTS, ELDER_TIME, LANDMARKS, PLANET, CONTINENTS, FLIGHT_STAGE, REGIONS } from '../data/lore.js';
 import { talentRank, xpProgress, ringTotal, rankLetter, stageForQi } from './rules.js';
 import { ICON } from './icons.js';
 import { cleanName } from './save.js';
@@ -287,7 +287,11 @@ export class Hud {
     this.friendBox = el('div.friends'); box.append(el('h2', {}, 'وقفة'), el('p.saveline', {}, this.saveLine()), this.button('كمّل اللعب', () => this.g.togglePause(), 'main'), el('h3', {}, 'أصحابك'), this.nameField(), this.friendBox, el('h3', {}, 'الإعدادات'), row('الصعوبة', seg([['easy', 'سهل'], ['normal', 'عادي'], ['hard', 'صعب']], s.diff, (v) => this.g.set('diff', v))), row('الجودة', seg([['low', 'خفيفة'], ['high', 'عالية']], s.quality, (v) => this.g.setQuality(v))), row('الصوت', seg([[true, 'شغّال'], [false, 'صامت']], s.sound, (v) => this.g.set('sound', v))), row('قوة الصوت', range(s.volume, 0, 1, 'قوة الصوت', (v) => this.g.set('volume', v))), row('حساسية الكاميرا', range(s.sensitivity, 0.3, 2.5, 'حساسية الكاميرا', (v) => this.g.set('sensitivity', v))),
       input.touchMode ? '' : el('div.keybox', {}, el('p', {}, 'اضغط على أي زر عشان تغيّره. الحركة WASD والقوى من 1 إلى 6 ثابتة.'), keyBox, this.button('رجّع الأزرار الأصلية', () => { input.capture = null; this.g.set('keys', {}); input.remap({}); draw(); }, 'quiet')), reset); this.open(box, 'pause'); this.friends();
   }
-  ending() { this.open(el('div.endbox', {}, el('small', {}, 'انفتحت البوابة'), el('h1', {}, 'ست قوى في يد وحدة'), el('p', {}, `هزمت حاكم الموت وخلّصت ${PLANET.name}. ورا البوابة عوالم ثانية تنتظرك:`), el('ol', {}, ...NEXT_WORLDS.map((w, i) => { const li = el('li', {}, w); li.style.setProperty('--i', i); return li; })), el('p.when', {}, ELDER_TIME), this.button('كمّل التجوال', () => this.g.closeEnding(), 'main')), 'ending'); }
+  ending() { this.open(el('div.endbox', {}, el('small', {}, 'انتهى الجزء الأول'), el('h1', {}, 'ضربة وحدة'), el('p', {}, 'قتلت حاكم الدمار وورثت قوته، وأول ضربة منك نسفت العالم. أبوك أخذ الموت اللي كان يبيه، وأخوك ارتاح.'), el('p', {}, 'وأنت؟ بديت لحالك من جديد.'), el('p.when', {}, ELDER_TIME), this.button('ارجع لعالمك قبل الضربة', () => this.g.closeEnding(), 'main')), 'ending'); }
+  /** The story has hold of the player: only what matters stays on screen. */
+  cine(on) { this.cls(this.hud, 'cine', on); }
+  /** The last blow: everything goes white. */
+  white(on) { if (!this.whiteEl) { if (!on) return; this.whiteEl = el('div.whiteout'); document.getElementById('ui').append(this.whiteEl); void this.whiteEl.offsetWidth; } this.cls(this.whiteEl, 'on', on); }
   dialogue(speaker, line, last) { this.dialog.classList.add('on'); this.text(this.speaker, speaker); this.text(this.line, line); this.text(this.dialog.lastChild, last ? 'تم' : 'اضغط وكمّل'); this.line.classList.remove('in'); void this.line.offsetWidth; this.line.classList.add('in'); }
   endDialogue() { this.dialog.classList.remove('on'); }
 }

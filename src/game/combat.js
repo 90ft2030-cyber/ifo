@@ -29,8 +29,9 @@ export class Combat {
 
   /** Player hits a foe. */
   strike(foe, amount, { from = this.g.player.pos, knock = 4, up = 0, color = '#ffffff', stop = 0, heavy = false, sound = true, light = false, weapon = false, poise = heavy ? 30 : 10 } = {}) {
-    if (!foe.alive) return;
+    if (!foe.alive || foe.pause) return;
     const g = this.g, pl = g.player;
+    if (weapon && foe.id === 'ruin' && !g.gear.held.blood) { g.fate.shatter(); return; }
     if (foe.evade > 0) { g.hud.number(A.set(foe.pos.x, foe.pos.y + foe.height, foe.pos.z), 'تفادى', 'miss'); return; }
     if (foe.guarding && light && Math.abs(angle(Math.atan2(from.x - foe.pos.x, from.z - foe.pos.z) - foe.yaw)) < 1.4) {
       foe.onBlock(poise); A.set(foe.pos.x + Math.sin(foe.yaw) * 0.6, foe.pos.y + foe.height * 0.6, foe.pos.z + Math.cos(foe.yaw) * 0.6);

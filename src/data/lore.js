@@ -80,9 +80,10 @@ export const BOSSES = {
   light: { name: 'طيف حاكم الضوء',   model: 'celestial', stage: 12, color: '#fff2b0', landmark: 'tomb_light' },
   void:  { name: 'طيف حاكم الفراغ',  model: 'dragon',    stage: 15, color: '#8f6bff', landmark: 'tomb_void' },
   gate:  { name: 'حاكم الموت، حارس البوابة', model: 'reaper', stage: 18, color: '#d8d8e8', landmark: 'gate' },
+  ruin:  { name: 'حاكم الدمار',      model: 'ruin',      stage: 18, color: '#ff4a2a', landmark: 'gate' }, // appears only after the gate is won and both dooms are survived
 };
 
-// Main story, in order. type: talk | stage | boss
+// Main story, in order. type: talk | stage | boss | fate (dooms survived)
 export const QUESTS = [
   { id: 'q_start', type: 'talk',  target: 'village',   title: 'بداية الصقل',        text: 'كلّم شيخ قرية الموريم.' },
   { id: 'q_qi',    type: 'stage', target: 3,           title: 'أول الطريق',         text: 'اطلع من القرية، اقتل قطاع الطرق وتأمل لين توصل «ذروة العالم الفاني». قبلها حارس القبر أقوى منك.' },
@@ -93,6 +94,8 @@ export const QUESTS = [
   { id: 'q_light', type: 'boss',  target: 'light',     title: 'ساحة معركة الحكام',  text: 'مات حاكم الضوء في القارة السماوية. اهزم طيفه.' },
   { id: 'q_void',  type: 'boss',  target: 'void',      title: 'الصدع',              text: 'في القارة المظلمة صدع على قبر حاكم الفراغ في عالم الخالدين. اهزم طيفه.' },
   { id: 'q_gate',  type: 'boss',  target: 'gate',      title: 'بوابة النقل',        text: 'ست قوى صارت لك. اهزم حاكم الموت وافتح الطريق لعالم الملوك.' },
+  { id: 'q_doom',  type: 'fate',  target: 2,           title: 'محنة الدمار',        text: 'اوصل «أصل العودة 9» ثم «أصل العودة 10». كل وحدة وراها محنة ما عدّاها أحد. اطلع من القرية والطائفة ووقّف في مكان هادي، وبتجيك.' },
+  { id: 'q_ruin',  type: 'boss',  target: 'ruin',      title: 'الرجال المغطى وجهه', text: 'اللي صد عنك الموت واقف عند بوابة النقل. روح له واسأله عن أخوك.' },
 ];
 
 export const DIALOGUE = {
@@ -100,7 +103,7 @@ export const DIALOGUE = {
   sect:    { speaker: 'سيد الطائفة', lines: ['هزمت حارس القبر؟ ما توقعتها من فاني.', 'إذا وصلت «تدريب التشي» يطيعك السيف وتطير عليه. البحر ما عاد يوقفك.', 'قبر حاكم الأعاصير فوق قمم الشمال. لا تروح له ضعيف.'],
     before: { boss: 'earth', lines: ['رجعت يا فاني؟ من يوم خلّاك أخوك عندنا وأنت ما أثبتّ نفسك.', 'في الغرب قبر حاكم الأرض. اهزم حارسه وارجع لي، وأعلمك عن السيف الطائر.'] } },
 };
-export const DEFEAT_LINES = { earth: 'صقلت قوة الأرض', storm: 'صقلت قوة الأعاصير', demon: 'أخذت قوة الشيطنة', light: 'صقلت قوة الضوء', void: 'صقلت قوة الفراغ', gate: 'انفتحت البوابة' };
+export const DEFEAT_LINES = { earth: 'صقلت قوة الأرض', storm: 'صقلت قوة الأعاصير', demon: 'أخذت قوة الشيطنة', light: 'صقلت قوة الضوء', void: 'صقلت قوة الفراغ', gate: 'انفتحت البوابة', ruin: 'مات حاكم الدمار' };
 
 // Worlds beyond the gate: shown on the ending screen.
 export const NEXT_WORLDS = ['عالم الملوك','عالم الأباطرة','العالم السماوي','عالم الدمار','عالم الخالدين','عالم الآلهة','عالم الحكام'];

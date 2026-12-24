@@ -36,7 +36,7 @@ export class Events {
     }
   }
   near(p) {
-    if (this.gate || this.trial) return null; const o = this.gates.find((q) => q.wait <= 0 && Math.hypot(q.x - p.x, q.z - p.z) < 5 && Math.abs(q.y - p.y) < 6);
+    if (this.gate || this.trial || this.g.fate.doom) return null; const o = this.gates.find((q) => q.wait <= 0 && Math.hypot(q.x - p.x, q.z - p.z) < 5 && Math.abs(q.y - p.y) < 6);
     return o ? { p: { x: o.x, y: o.y + 1, z: o.z }, label: `ادخل ${o.d.name} (رتبة \u2068${o.d.rank}\u2069)`, act: () => this.#enter(o) } : null;
   }
   #enter(o) {
@@ -96,9 +96,9 @@ export class Events {
       if (!live && (G.gap -= dt) <= 0) { G.gap = 1.4; if (G.wave >= G.o.d.waves) this.close(true); else this.#wave(); }
     }
     if (this.trial) this.#trial(dt);
-    else if (d.trials < TRIAL_STAGES.length && save.stage >= TRIAL_STAGES[d.trials]) {
+    else if (!this.g.fate.doom && ((d.trials < TRIAL_STAGES.length && save.stage >= TRIAL_STAGES[d.trials]) || this.g.fate.due)) {
       const quiet = !G && !bosses.engaged && !pl.dead && pl.grounded && !enemies.live.some((e) => e.pos.distanceTo(p) < 22) && !['village', 'sect'].some((id) => { const l = LANDMARKS.find((q) => q.id === id), c = this.g.world.landmarks[id].position; return Math.hypot(c.x - p.x, c.z - p.z) < l.radius + 12; }) && !Object.keys(BOSSES).some((id) => { const c = bosses.spot(id); return Math.hypot(c.x - p.x, c.z - p.z) < 70; });
-      this.calm = quiet ? this.calm + dt : Math.min(this.calm, 0); if (this.calm > 7) { this.calm = 0; this.#startTrial(); }
+      this.calm = quiet ? this.calm + dt : Math.min(this.calm, 0); if (this.calm > 7) { this.calm = 0; if (d.trials < TRIAL_STAGES.length && save.stage >= TRIAL_STAGES[d.trials]) this.#startTrial(); else this.g.fate.start(); }
     }
     if ((this.look -= dt) > 0) return; this.look = 0.5;
     for (const l of LANDMARKS) { const c = this.g.world.landmarks[l.id].position; if (Math.hypot(c.x - p.x, c.z - p.z) < l.radius + 5) this.saw('visit', l.id); }

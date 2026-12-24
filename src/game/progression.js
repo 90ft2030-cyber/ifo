@@ -56,7 +56,7 @@ export class Progression {
     save.bosses.push(b.id); combat.stop = 0.35; cam.shake(1); audio.play('boom'); audio.play('quest');
     fx.pillar(b.pos, b.color, 3, 70, 3); V.copy(b.pos).y += 2; fx.sphere(V, b.color, 1, 18, 0.9, 0.7); fx.burst(V, b.color, 90, { speed: 18, size: 0.5, life: 1.5 });
     hud.boss(null); hud.banner('انتصار', DEFEAT_LINES[b.id], BOSSES[b.id].color);
-    if (POWERS[b.id]) { world.setTombCleared(b.id); combat.after(2.6, () => this.unlockCard(b.id)); this.unlock(b.id, true); } else world.setGateOpen(true);
+    if (POWERS[b.id]) { world.setTombCleared(b.id); combat.after(2.6, () => this.unlockCard(b.id)); this.unlock(b.id, true); } else if (b.id === 'gate') { world.setGateOpen(true); combat.after(4, () => hud.toast('البوابة انفتحت، بس ما أحد طلع منها. حس كأن أحد ينتظرك تكبر', 'boss')); } else g.fate.slain();
     g.persist();
   }
   unlockCard(id) { const { fx, player: pl, hud } = this.g; fx.pillar(pl.pos, POWERS[id].color, 1.5, 40, 1.8); hud.powerCard(id); }

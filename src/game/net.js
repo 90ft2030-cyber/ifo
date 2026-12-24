@@ -89,7 +89,7 @@ export class Net {
     fx.sphere(p, color, 0.4, 5, 0.45, 0.6); fx.ring(p, color, 0.5, 9, 0.5); fx.pillar(o.pos, color, 0.8, 12, 0.7); fx.burst(p, color, 26, { speed: 11, size: 0.32, life: 0.7 });
   }
   #help(d, part, killed) {
-    const { g } = this, b = g.bosses.current, p = g.player; if (!b?.alive || b.id !== d.boss || g.mode === 'title' || p.dead) return;
+    const { g } = this, b = g.bosses.current, p = g.player; if (!b?.alive || b.id === 'ruin' || b.id !== d.boss || g.mode === 'title' || p.dead) return;
     const reach = b.lair + 45; if (Math.hypot(p.pos.x - b.spot.x, p.pos.z - b.spot.z) > reach || Math.hypot(d.x - b.spot.x, d.z - b.spot.z) > reach) return;
     const dmg = killed ? b.hp : Math.round(Math.min(part, 0.25) * b.maxHp); if (dmg <= 0) return;
     b.helped = true; b.hp -= dmg; g.hud.number(b.pos, dmg, 'dmg', b.height * 0.6); b.hurtBy(dmg, 0, 0, 0);

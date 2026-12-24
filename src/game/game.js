@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createWorld } from '../world/world.js';
 import { setModelQuality, warmModels } from '../world/models.js';
-import { ENEMIES, QUESTS, STAGES, BOSSES, LANDMARKS } from '../data/lore.js';
+import { ENEMIES, QUESTS, STAGES, BOSSES, LANDMARKS, POWERS } from '../data/lore.js';
 import { stageForQi } from './rules.js';
 import { freshSave, loadSave, storeSave, loadSettings, storeSettings } from './save.js';
 import { Input } from './input.js';
@@ -23,6 +23,7 @@ import { Gear } from './gear.js';
 import { Fruit } from './fruit.js';
 import { Eyes } from './eyes.js';
 import { Events } from './events.js';
+import { Fate } from './fate.js';
 import { Bag } from './bag.js';
 
 const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } };
@@ -43,7 +44,7 @@ export class Game {
     this.cam = new CameraRig(this, this.camera);
     this.#buildWorld();
     this.fx = new Fx(this); this.combat = new Combat(this); this.hud = new Hud(this); this.hud.setTouch(touch); this.hud.bind(this.input);
-    this.gear = new Gear(this); this.fruit = new Fruit(this); this.eyes = new Eyes(this); this.events = new Events(this); this.bag = new Bag(this);
+    this.gear = new Gear(this); this.fruit = new Fruit(this); this.eyes = new Eyes(this); this.events = new Events(this); this.fate = new Fate(this); this.bag = new Bag(this);
     this.player = new Player(this); this.powers = new Powers(this); this.enemies = new Enemies(this); this.bosses = new Bosses(this); this.progression = new Progression(this); this.quests = new Quests(this); this.net = new Net(this);
     this.cloud = new Cloud({ onFound: (s) => this.#found(s), onState: () => this.#cloudState(), onSaved: () => this.hud.saved() });
     this.hud.bakeMap(); this.#enter(); this.hud.title(stored); this.cloud.start(); this.net.start();
@@ -65,9 +66,9 @@ export class Game {
   /** Put the saved state into the running world. */
   #enter() {
     const { save, player: pl, world } = this;
-    this.combat.clear(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.powers.reset(); this.fruit.reset(); this.eyes.reset(); this.fruit.offered = false; pl.reset(); pl.demon = 0;
+    this.fate.reset(); this.fate.met = false; this.combat.clear(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.powers.reset(); this.fruit.reset(); this.eyes.reset(); this.fruit.offered = false; pl.reset(); pl.demon = 0;
     pl.hp = pl.maxHp * (save.hp || 1); pl.mana = pl.maxMana * (save.mana ?? 1); pl.refresh();
-    for (const id of save.bosses) if (id === 'gate') world.setGateOpen(true); else world.setTombCleared(id);
+    for (const id of save.bosses) if (id === 'gate') world.setGateOpen(true); else if (POWERS[id]) world.setTombCleared(id);
     if (!save.bosses.includes('gate')) world.setGateOpen(false);
     this.progression.buildCrystals(); this.events.close(false); this.events.trial = null; this.gear.build(); this.events.build();
     const s = save.pos || [world.spawnPoint.x, world.spawnPoint.z]; pl.place(s[0], s[1]);
@@ -115,7 +116,7 @@ export class Game {
     this.talk = null; this.hud.endDialogue(); this.#resume(); t.done();
   }
   finale() { this.save.ended = true; this.persist(); this.mode = 'ending'; this.input.clear(); this.input.unlock(); this.audio.play('break'); this.hud.ending(); }
-  closeEnding() { this.#resume(); }
+  closeEnding() { this.hud.white(false); this.player.glow = 0; this.player.invuln = 2; this.#resume(); }
   wipe() { this.#use({ ...freshSave(), rev: this.save.rev + 1, blank: true }); storeSave(this.save); this.cloud.save(this.save, true); this.net.leave(); this.mode = 'title'; this.hud.show(false); this.hud.title(null); }
 
   /** Returns true when the press was used by an interface layer. */
@@ -132,10 +133,10 @@ export class Game {
   set(k, v) { this.settings[k] = v; storeSettings(this.settings); if (k === 'sensitivity') this.input.sensitivity = v; else if (k !== 'keys') this.audio.apply(); }
   setQuality(q) { if (q === this.settings.quality) return; this.set('quality', q); this.scale = 1; this.#swapWorld(); this.persist(); this.#resize(); }
   #swapWorld() {
-    const old = this.scene, gate = this.events.suspend(); this.combat?.clear(); this.fruit?.clear(); this.eyes?.reset(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.root.removeFromParent();
+    const old = this.scene, gate = this.events.suspend(); this.fate.reset(); this.combat?.clear(); this.fruit?.clear(); this.eyes?.reset(); this.fx.clear(); this.enemies.clear(); this.bosses.clear(); this.root.removeFromParent();
     old.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh || o.isLight) o.dispose?.(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) u.value.dispose(); m.dispose(); } });
     this.renderer.renderLists.dispose(); this.#buildWorld(); this.fx.points.removeFromParent(); this.fx = new Fx(this); this.progression.buildCrystals(); this.gear.build(); this.events.build(); this.events.resume(gate); this.hud.bakeMap();
-    for (const id of this.save.bosses) if (id === 'gate') this.world.setGateOpen(true); else this.world.setTombCleared(id);
+    for (const id of this.save.bosses) if (id === 'gate') this.world.setGateOpen(true); else if (POWERS[id]) this.world.setTombCleared(id);
   }
   #resize() {
     const w = innerWidth, h = innerHeight, cap = this.settings.quality === 'high' ? 2 : 1.35;
@@ -175,7 +176,7 @@ export class Game {
   }
   #step(dt) {
     this.player.update(dt, this.input); if (!this.player.dead) this.powers.update(dt, this.input);
-    this.enemies.update(dt); this.bosses.update(dt); this.combat.update(dt); this.progression.update(dt, this.time); this.quests.update(dt); this.gear.update(dt); this.fruit.update(dt, this.time); this.eyes.update(dt); this.events.update(dt, this.time); this.fx.update(dt);
+    this.enemies.update(dt); this.bosses.update(dt); this.combat.update(dt); this.progression.update(dt, this.time); this.quests.update(dt); this.gear.update(dt); this.fruit.update(dt, this.time); this.eyes.update(dt); this.fate.update(dt); this.events.update(dt, this.time); this.fx.update(dt);
     if (this.player.dead && this.player.deadT > 2.8) this.#respawn();
   }
   /** Drop internal resolution step by step when a device cannot keep up. */
@@ -186,11 +187,11 @@ export class Game {
 
   // ---- test interface
   killBoss(id) {
-    if (!BOSSES[id] || this.save.bosses.includes(id)) return; if (this.bosses.current?.id !== id) this.bosses.summon(id); const b = this.bosses.current; b.hp = 0; b.die();
+    if (!BOSSES[id] || this.save.bosses.includes(id)) return; if (this.bosses.current?.id !== id) this.bosses.summon(id); const b = this.bosses.current; if (id === 'ruin') this.fate.awake = true; b.hp = 0; b.die();
   }
   state() {
     const { player: p, save } = this, q = QUESTS[save.quest];
-    return { x: p.pos.x, y: p.pos.y, z: p.pos.z, hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.round(p.mana), maxMana: p.maxMana, qi: save.qi, stage: save.stage, stageName: STAGES[save.stage].name, talent: save.talent, powers: [...save.powers], rings: { ...save.rings }, flying: p.flying, questId: q ? q.id : null, continent: this.world.continentAt(p.pos.x, p.pos.z), enemies: this.enemies.live.length, paused: ['title', 'pause', 'map'].includes(this.mode), ended: save.ended, fps: Math.round(this.fps),
+    return { x: p.pos.x, y: p.pos.y, z: p.pos.z, hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.round(p.mana), maxMana: p.maxMana, qi: save.qi, stage: save.stage, stageName: STAGES[save.stage].name, talent: save.talent, powers: [...save.powers], rings: { ...save.rings }, flying: p.flying, questId: q ? q.id : null, continent: this.world.continentAt(p.pos.x, p.pos.z), enemies: this.enemies.live.length, paused: ['title', 'pause', 'map'].includes(this.mode), ended: save.ended, fate: save.fate, doom: this.fate.doom ? this.fate.doom.step : null, awake: this.fate.awake, downed: p.downed, last: this.fate.last?.step ?? null, fps: Math.round(this.fps),
       coins: save.gear.coins, weapon: this.gear.held.id, fruit: save.gear.fruit, fruits: [...save.gear.fruits], fruitCool: this.fruit.cool, allies: this.fruit.allies.length, fields: this.fruit.fields.length, eyes: this.eyes.on, eyesSeen: save.gear.eyes, own: [...save.gear.own], gate: this.events.gate ? this.events.gate.wave : null, trial: this.events.trial?.T.kind || null, side: save.gear.done.length, grave: !!save.gear.grave, focus: this.focus()?.label || null,
       mode: this.mode, stamina: Math.round(p.stamina), roll: p.roll, blocking: p.blocking, move: p.swing >= 0 ? p.move.id || `light${p.combo}` : null, pills: p.pills, lock: p.lock?.name || null, witch: this.combat.witch, dead: p.dead, meditating: p.meditating, grounded: p.grounded, swimming: p.swimming, bosses: [...save.bosses], boss: this.bosses.current ? { id: this.bosses.current.id, hp: this.bosses.current.hp, maxHp: this.bosses.current.maxHp, engaged: this.bosses.current.engaged, phase: this.bosses.current.phase } : null, friends: this.net.list.map((o) => ({ name: o.d.name, x: o.pos.x, y: o.pos.y, z: o.pos.z, stage: o.d.stage })), cloud: this.cloud.state, room: this.net.state, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles };
   }
@@ -198,7 +199,7 @@ export class Game {
     return {
       teleport: (x, z) => { this.player.flying = false; this.player.place(x, z); }, giveQi: (n) => this.progression.gainQi(n), unlockPower: (id) => this.progression.unlock(id), killBoss: (id) => this.killBoss(id),
       setHp: (n) => { this.player.hp = Math.min(n, this.player.maxHp); if (n <= 0) this.player.die(); }, completeQuest: () => this.quests.force(),
-      foe: (id, ahead, stage = 0) => { const p = this.player, e = this.enemies.spawn(id, p.pos.x + Math.sin(p.yaw) * ahead, p.pos.z + Math.cos(p.yaw) * ahead, stage); return e.name; }, clearFoes: () => this.enemies.clear(), give: (id) => this.gear.give(id), coins: (n) => this.gear.coins(n), chest: (i) => { const c = this.gear.chests[i]; return { x: c.x, z: c.z }; }, gateAt: (i) => { const c = this.events.gates[i]; return { x: c.x, z: c.z }; }, slay: () => { for (const e of [...this.enemies.live]) if (e.alive) { e.hp = 0; e.die(); } }, fruit: (id) => { this.save.gear.fruit = id; this.fruit.cool = 0; this.player.mana = this.player.maxMana; }, eyes: () => this.eyes.open(), look: (yaw, pitch) => { this.cam.yaw = yaw; this.cam.pitch = pitch; }, noTrials: () => { this.save.gear.trials = 99; }, trialsFrom: (n) => { this.save.gear.trials = n; }, calm: () => { this.events.calm = 99; }, foes: () => Object.keys(ENEMIES),
+      foe: (id, ahead, stage = 0) => { const p = this.player, e = this.enemies.spawn(id, p.pos.x + Math.sin(p.yaw) * ahead, p.pos.z + Math.cos(p.yaw) * ahead, stage); return e.name; }, clearFoes: () => this.enemies.clear(), give: (id) => this.gear.give(id), coins: (n) => this.gear.coins(n), chest: (i) => { const c = this.gear.chests[i]; return { x: c.x, z: c.z }; }, gateAt: (i) => { const c = this.events.gates[i]; return { x: c.x, z: c.z }; }, slay: () => { for (const e of [...this.enemies.live]) if (e.alive) { e.hp = 0; e.die(); } }, fruit: (id) => { this.save.gear.fruit = id; this.fruit.cool = 0; this.player.mana = this.player.maxMana; }, eyes: () => this.eyes.open(), look: (yaw, pitch) => { this.cam.yaw = yaw; this.cam.pitch = pitch; }, noTrials: () => { this.save.gear.trials = 99; this.save.fate = 2; }, doom: (n) => { this.save.fate = n; this.fate.start(); }, trialsFrom: (n) => { this.save.gear.trials = n; }, calm: () => { this.events.calm = 99; }, foes: () => Object.keys(ENEMIES),
       hitMe: (n) => { const p = this.player; return p.hit(n, { x: p.pos.x + Math.sin(p.yaw) * 2, z: p.pos.z + Math.cos(p.yaw) * 2 }); },
       lair: (id) => { const p = this.bosses.spot(id); return { x: p.x, z: p.z }; }, hurtBoss: (k) => { const b = this.bosses.current; this.combat.strike(b, b.maxHp * k / this.player.power() * 1.1); },
     };

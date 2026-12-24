@@ -331,6 +331,31 @@ export function masterBody() {
   return { asset: done(b, F.P), ...faceOf(F, hp, 'master', { iris: ['#122a55', '#3f7ac4', '#cfe8ff'], open: 0.7, tilt: 0.05, brow: { c: '#8a90a6', w: 22, ang: 6 }, lines: 0.28, shadow: 0.35, blush: 0.1, lash: '#26222e', draw: (x) => { x.fillStyle = '#4b86d8'; x.beginPath(); x.moveTo(512, 300); x.quadraticCurveTo(528, 340, 512, 384); x.quadraticCurveTo(496, 340, 512, 300); x.fill(); } }) };
 }
 
+// ---------------------------------------------------------------- ruler of ruin
+/** The father: black layered robes with ember linings, a crown of horns, silver hair, and a veil where the face should be. */
+export function ruinBody(color = '#ff4a2a') {
+  const F = start({ ...HUMAN, hip: 1.06, thigh: 0.49, shin: 0.49, shX: 0.225, upper: 0.31, fore: 0.29, capeLen: 0.55, bound: 3 }), { b, C } = F, SK = '#b99a94', NIGHT = '#1b151f', COAL = '#2c2230', BLOOD = '#8a1622', GOLD = '#c8963c', HAIR = '#d9d3dc', skin0 = still(B.chest);
+  const { front } = dressed(F, trunk(F, 1.08, 1.05), 0.0155, COAL, C + 0.24); neck(F, NIGHT);
+  collar(F, front, [[1, 0, 0.055, BLOOD, 0.004], [1, -0.05, 0.05, NIGHT, 0.008], [-1, 0, 0.055, BLOOD, 0.014], [-1, -0.05, 0.05, NIGHT, 0.018], [-1, -0.078, 0.009, GOLD, 0.021]]); nape(F, NIGHT, GOLD);
+  for (const s of [1, -1]) for (const [fr, to, lift, col, vs] of [[0, 1, 0, NIGHT, 6], [0.88, 1, 0.003, GOLD, 1]]) b.add(sheet((u, v0) => { const v = lerp(fr, to, v0), a = (u - 0.5) * 2.7; return [s * (0.062 + v * 0.29 - 0.04 * (1 - cos(a)) * v), C + 0.3 + 0.05 * v * v + 0.03 * sin(v * PI) + lift, sin(a) * (0.08 + 0.085 * v) - 0.012]; }, 16, vs), col, { bone: 0, skin: skin0 });
+  for (const S of SIDES) {
+    const [s, a] = S; robeArm(F, S, { robe: NIGHT, trim: GOLD, lining: BLOOD, line: BLOOD, skin: SK, bot: 0.19, len: 0.42, back: 0.18 }); legs(F, S, { cloth: COAL, boot: NIGHT, cuff: GOLD });
+    for (const [x, z, l] of [[0.05, 0.05, 0.2], [0.07, -0.03, 0.28], [0.03, -0.1, 0.18]]) b.add(lock([[s * x, 0.09, z], [s * (x + l * 0.5), 0.12 + l * 0.3, z * 1.2], [s * (x + l * 0.62), 0.12 + l * 0.95, z * 1.3 - 0.03]], 0.032, { thin: 0.6, seg: 8, fat: 0.15, root: 0.9 }), GOLD, { bone: a, ink: 0.7, tint: (px, y) => mixC(NIGHT, GOLD, smooth(0.1, 0.32, y)) });
+  }
+  hang(F, { top: 0.15, bot: 0.34, len: 0.96, y0: 0.05, pleats: 13, amp: 0.024, us: 84, vs: 10 }, COAL, { tint: (x, y) => mixC(COAL, BLOOD, smooth(-0.45, -0.96, y)) });
+  coat(F, { top: 0.163, bot: 0.47, len: 1.02, y0: 0.06, gap: 1.0, pleats: 9, amp: 0.034, back: 0.14, us: 84, vs: 12 }, { robe: NIGHT, lining: BLOOD, trim: GOLD, line: BLOOD, edge: 0.08, hem: 0.95 });
+  panel(F, 0.076, 0.8, GOLD, 0.006, { ink: 0.6 }); panel(F, 0.064, 0.775, NIGHT, 0.011, { ink: 0 }); for (let i = 0; i < 4; i++) b.add(new THREE.OctahedronGeometry(0.022), color, { bone: B.hips, skin: skirtSkin(0.8), p: [0, -0.12 - i * 0.16, 0.174 + (0.12 + i * 0.16) * 0.2], s: [0.8, 1.6, 0.2], glow: 1, ink: 0 });
+  belt(F, BLOOD, GOLD, 0.168, 0.115); b.add(new THREE.OctahedronGeometry(0.046), color, { bone: B.hips, p: [0, 0.055, 0.158], s: [1.2, 0.9, 0.4], glow: 1.2, ink: 0.4 });
+  const ck = chain([B.cape1, B.cape2], [0.02, -F.P.capeLen]), cloak = (lift, col, o = {}) => b.add(sheet((u, v) => { const q = (u - 0.5) * 2, rag = 0.12 * v * v * abs(sin(q * 8) * sin(q * 3 + 1)); return [q * lerp(0.17, 0.42, v), 0.04 - v * 1.3 + rag, -0.03 - v * 0.16 - (1 - q * q) * 0.04 + sin(q * 9) * 0.024 * v - lift]; }, 28, 12), col, { bone: B.cape1, skin: ck, ...o }); cloak(0.006, NIGHT, { tint: (x, y) => mixC(NIGHT, BLOOD, smooth(-0.6, -1.25, y)) }); cloak(0, BLOOD, { ink: 0 });
+  // head: hair, veil with two burning eyes, horned crown
+  skull(F, NIGHT, 1); const L = locks(F, HAIR), h = B.head; cap(F, HAIR); fringe(L, [[0.02, 0.07, 0.15, 0.108, 0.017], [0.03, 0.092, 0.1, 0.085, 0.02], [-0.02, -0.07, 0.15, 0.108, 0.017], [-0.03, -0.092, 0.1, 0.085, 0.02]]); sideLocks(L, [[0.108, -0.28, 0.05, 0.02], [0.112, -0.12, 0.036, 0.022]]); mane(F, L, [[9, 1.1], [9, 0.86]], { w: 0.034, flare: 1.15 });
+  b.add(sheet((u, v) => { const a = (u - 0.5) * 2.5, r = 0.108 + 0.02 * v + 0.004 * sin(a * 9) * v; return [sin(a) * r * 0.95, 0.175 - v * (0.26 - 0.06 * abs(a)), cos(a) * r + 0.004]; }, 20, 8), NIGHT, { bone: h }); b.add(sheet((u, v) => { const a = (u - 0.5) * 2.5, r = 0.112; return [sin(a) * r * 0.95, 0.182 - v * 0.013, cos(a) * r + 0.004]; }, 20, 1), GOLD, { bone: h, ink: 0.3 });
+  for (const s of [1, -1]) b.add(lock([[s * 0.016, 0.118, 0.119], [s * 0.042, 0.129, 0.117], [s * 0.074, 0.15, 0.101]], 0.0125, { thin: 0.5, seg: 7, fat: 0.4 }), color, { bone: h, glow: 1.6, ink: 0 });
+  b.add(torus(0.108, 0.009, 28, 5), GOLD, { bone: h, p: [0, 0.225, -0.012], r: [PI / 2 + 0.16, 0, 0], s: [0.99, 1.13, 1], ink: 0.4 });
+  for (const s of [1, -1]) for (const [x, z, l, w] of [[0.07, 0.05, 0.3, 0.024], [0.1, -0.02, 0.21, 0.019], [0.03, 0.09, 0.13, 0.014]]) b.add(lock([[s * x, 0.22, z], [s * (x + l * 0.34), 0.25 + l * 0.35, z * 0.9], [s * (x + l * 0.36), 0.25 + l * 0.8, z * 0.5 - 0.02], [s * (x + l * 0.16), 0.25 + l * 1.15, z * 0.3 - 0.05]], w, { thin: 0.8, seg: 11, fat: 0.12, root: 0.95 }), NIGHT, { bone: h, ink: 0.7, tint: (px, y) => mixC(NIGHT, color, smooth(0.36, 0.56, y)) });
+  return { asset: done(b, F.P) };
+}
+
 // ---------------------------------------------------------------- golem
 /** Chiselled stone: a sphere cut by planes, so it has flat faces and worn edges. half: half sizes. */
 function block(half, seed, { cuts = 9, box = 0.86, fine = lite() ? 1 : 3, moss = 0 } = {}) {

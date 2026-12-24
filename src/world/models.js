@@ -12,7 +12,7 @@ const asset = (key, make) => { let a = cache.get(key); if (!a) cache.set(key, (a
 
 const BODY = {
   hero: () => heroBody({ form: true }), bandit: banditBody, demon: (color) => demonBody(blend(color, '#4a2024', 0.5)),
-  elf: N.elfBody, celestial: N.celestialBody, golem: N.golemBody, reaper: N.reaperBody, elder: N.elderBody, master: N.masterBody,
+  elf: N.elfBody, celestial: N.celestialBody, golem: N.golemBody, reaper: N.reaperBody, ruin: N.ruinBody, elder: N.elderBody, master: N.masterBody,
   fox: N.foxBody, beast: N.wolfBody, dragon: N.dragonBody,
 };
 let low = false;
@@ -109,6 +109,7 @@ const HUMANOIDS = { // [animation, height, radius]
   demon: [{ style: 'claw', stride: 1.15, vanish: true, wings: 0.7, hunch: 0.16, armOut: 0.22, blob: 0.75 }, 2.35, 0.65],
   celestial: [{ style: 'spear', stride: 1.2, vanish: true, wings: 1, hover: 0.28, foreR: -1.0, handR: -0.95, armOut: -0.06, blob: 0.7 }, 2.5, 0.6],
   golem: [{ style: 'slam', stride: 0.85, vanish: true, hunch: 0.14, armOut: 0.12, heavyArm: true, blob: 1.3 }, 3.0, 1.15],
+  ruin: [{ style: 'claw', stride: 1.15, vanish: true, hover: 0.1, armOut: 0.1, blob: 0.8 }, 2.05, 0.5],
   reaper: [{ style: 'scythe', stride: 1.3, vanish: true, hover: 0.18, hunch: 0.16, foreR: -1.0, handR: -0.85, armOut: 0.12, blob: 1.0 }, 2.75, 0.8],
 };
 

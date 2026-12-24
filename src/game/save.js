@@ -16,7 +16,7 @@ export const cleanName = (s) => (typeof s === 'string' ? s.normalize('NFC').repl
 
 export const freshSave = () => ({
   v: 1, qi: 0, talent: 0, powers: ['time'], rings: {}, quest: 0, bosses: [], crystals: [], visited: [],
-  pos: null, hp: 1, mana: 1, ended: false, hints: 0, gear: freshGear(),
+  pos: null, hp: 1, mana: 1, ended: false, fate: 0, hints: 0, gear: freshGear(),
   rev: 0, blank: false, name: '', // rev counts saves, so the further of two copies wins; blank marks a wiped save
 });
 
@@ -33,7 +33,7 @@ export function cleanSave(s) {
   return {
     v: 1, qi: num(s.qi, 0, 1e9, 0), talent: int(s.talent, 0, MAX_TALENT), powers, rings, quest: int(s.quest, 0, QUESTS.length), pos,
     bosses: list(s.bosses, (id) => Object.hasOwn(BOSSES, id)), visited: list(s.visited, (id) => Object.hasOwn(DIALOGUE, id)), crystals: list(s.crystals, Number.isInteger),
-    hp: num(s.hp, 0.05, 1, 1), mana: num(s.mana, 0, 1, 1), ended: s.ended === true, hints: num(s.hints, 0, 1e6, 0), rev: int(s.rev, 0, 1e12), blank: s.blank === true, name: cleanName(s.name),
+    hp: num(s.hp, 0.05, 1, 1), mana: num(s.mana, 0, 1, 1), ended: s.ended === true && list(s.bosses, () => true).includes('ruin'), fate: int(s.fate, 0, 2), /* before the finale existed, `ended` meant the gate */ hints: num(s.hints, 0, 1e6, 0), rev: int(s.rev, 0, 1e12), blank: s.blank === true, name: cleanName(s.name),
     gear: cleanGear(s.gear, { weapons: WEAPONS, sideQuests: SIDE_QUESTS, gates: GATES, letters: LETTERS, fruits: FRUITS }),
   };
 }

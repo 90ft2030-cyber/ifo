@@ -430,3 +430,5 @@ kbd { font: 700 11px/1 system-ui, sans-serif; background: var(--paper); color: v
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; } .tabs button { min-width: 0; padding-inline: 2px; }
 @media (max-width: 480px) { .tabs button { font-size: 13px; } }
 .hint.busy { visibility: hidden; }
+#ui > .whiteout { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .4s; } #ui > .whiteout.on { opacity: 1; transition: opacity 2.2s .5s; } .screen { z-index: 2; }
+.hud.cine :is(.quest, .powers, .touch, .hint, .marker, .prompt, .labels, .chain) { visibility: hidden; }

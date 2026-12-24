@@ -14,6 +14,7 @@ const KIT = {
   demon: { scale: 1.8, speed: 7, rest: 0.85, moves: ['flurry', 'leap', 'orbs', 'claw'], fury: ['rain', 'ringout', 'pursuit'] },
   light: { scale: 1.8, speed: 6.5, rest: 0.8, moves: ['beam', 'rain', 'flurry', 'dash'], fury: ['crossfire', 'orbs', 'spiral'] },
   void: { scale: 1.3, speed: 7, rest: 0.75, moves: ['breath', 'blink', 'rain', 'pursuit'], fury: ['ringout', 'spiral', 'crossfire'] },
+  ruin: { scale: 1.6, speed: 8, rest: 0.62, moves: ['flurry', 'blink', 'gaze', 'collapse', 'dash'], fury: ['crossfire', 'spiral', 'pursuit', 'ringout', 'collapse'] },
   gate: { scale: 1.8, speed: 7.6, rest: 0.65, moves: ['flurry', 'dash', 'ringout', 'blink'], fury: ['rain', 'crossfire', 'spiral', 'pursuit'] },
 };
 
@@ -23,6 +24,7 @@ class Boss extends Foe {
     model.group.position.copy(spot); super(g, id, def, def.stage, model, true);
     this.kit = kit; this.spot = spot.clone(); this.lair = g.world.landmarks[def.landmark].radius; this.t = 1.2; this.phase = 1; this.last = null; this.busy = 0; this.engaged = false; this.swingT = 0; this.swingMax = 1; this.yaw = Math.PI; this.spin = 0; this.side = 1; this.links = 0;
   }
+  die() { if (this.id === 'ruin' && this.alive && !this.g.fate.awake) { this.hp = Math.max(this.hp, 1); if (!this.g.fate.fall()) this.reset(); return; } super.die(); } // he falls only to the awakened blood weapon
   update(dt) {
     const { player: pl, combat, world, hud, audio, fx, cam } = this.g;
     if (!this.alive) {
@@ -31,16 +33,18 @@ class Boss extends Foe {
       return;
     }
     dt *= combat.timeAt(this.pos) < 1 ? 0.35 : 1;                // rulers resist frozen time
+    if (this.pause) { this.body(dt, 0, 0); this.animate(dt); return; }
     this.tickPoise(dt);
     const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, to = Math.atan2(dx, dz);
     const away = Math.hypot(pl.pos.x - this.spot.x, pl.pos.z - this.spot.z);
     if (!this.engaged) {
-      if (!pl.dead && (away < Math.min(26, this.lair) || this.hp < this.maxHp) && Math.abs(pl.pos.y - this.pos.y) < 22) { this.engaged = true; this.t = 1.5; audio.play('roar'); cam.shake(0.5); hud.boss(this); hud.toast(this.name, 'boss'); }
+      if (!pl.dead && (away < Math.min(26, this.lair) || this.hp < this.maxHp) && Math.abs(pl.pos.y - this.pos.y) < 22) { this.engaged = true; this.t = 1.5; audio.play('roar'); cam.shake(0.5); if (this.id === 'ruin') this.g.fate.meet(this); else hud.toast(this.name, 'boss'); hud.boss(this); }
       this.turn(to, 1.5, dt); this.body(dt, 0, 0); this.animate(dt); return;
     }
     if (pl.dead || away > this.lair + 45) { this.reset(); return; }
 
     if (this.broken > 0) { this.attack = -1; this.swingT = 0; this.busy = 0; this.t = 0.5; this.body(dt, 0, 0); this.animate(dt); return; }
+    if (this.id === 'ruin' && !this.g.fate.awake && this.hp <= this.maxHp * 0.36) { this.g.fate.fall(); return; } // the story: he strikes you down first
     const want = this.hp > this.maxHp * 0.66 ? 1 : this.hp > this.maxHp * 0.33 ? 2 : 3;
     if (want > this.phase) {
       this.phase = want; this.poise = this.poiseMax; combat.cancel(this); this.t = 1.5; this.busy = 0; this.swingT = 0; audio.play('roar'); cam.shake(0.8); A.copy(this.pos).y += this.height / 2;
@@ -60,7 +64,7 @@ class Boss extends Foe {
     this.body(dt, vx, vz, 6); this.animate(dt);
     if (world.heightAt(this.pos.x, this.pos.z) < 0.3) this.pos.copy(this.spot);
   }
-  reset() { this.g.combat.cancel(this); this.engaged = false; this.hp = this.maxHp; this.phase = 1; this.links = 0; this.broken = 0; this.poise = this.poiseMax; this.pos.copy(this.spot); this.vel.set(0, 0, 0); this.busy = 0; this.swingT = 0; this.attack = -1; this.g.hud.boss(null); }
+  reset() { if (this.id === 'ruin') this.g.fate.over(); this.pause = false; this.g.combat.cancel(this); this.engaged = false; this.hp = this.maxHp; this.phase = 1; this.links = 0; this.broken = 0; this.poise = this.poiseMax; this.pos.copy(this.spot); this.vel.set(0, 0, 0); this.busy = 0; this.swingT = 0; this.attack = -1; this.g.hud.boss(null); }
 
   #act(d, to) {
     const list = this.phase >= 2 ? [...this.kit.moves, ...this.kit.fury, ...this.kit.fury] : this.kit.moves;
@@ -132,6 +136,17 @@ class Boss extends Foe {
   ringout(d, to, q) { const { x, z } = this.pos, w = 1.15 * q, r0 = this.radius + 2.6; this.#haz({ shape: 'circle', x, z, r0, r: 15 }, w, 1.25, { tall: 1.4, land: () => { this.g.fx.slash({ pos: this.pos, yaw: to }, 0, this.color, 0.45, 4.4); this.#quake(x, z, 14); } }); return w; }
   beam(d, to, q) { const w = 0.95 * q, { x, z } = this.pos, y = this.pos.y + this.height * 0.55; this.#haz({ shape: 'line', x, z, yaw: to, len: 34, hw: 1.7 }, w, 1.2, { land: () => { for (let l = 1; l < 34; l += 0.9) { A.set(x + Math.sin(to) * l, y - 0.5, z + Math.cos(to) * l); this.g.fx.burst(A, this.color, 3, { speed: 2.5, size: 0.6, life: 0.5 }); } this.g.audio.play('light'); this.g.cam.shake(0.35); } }); return w; }
   crossfire(d, to, q) { const w = 1.1 * q, { x, z } = this.g.player.pos, a = Math.random() * 3; for (let i = 0; i < 3; i++) { const yaw = a + i * Math.PI / 3, len = 26; this.#haz({ shape: 'line', x: x - Math.sin(yaw) * len / 2, z: z - Math.cos(yaw) * len / 2, yaw, len, hw: 1.2 }, w + i * 0.22, 1, { land: (h) => { for (let l = 0; l < len; l += 1.6) { A.set(h.x + Math.sin(yaw) * l, 0, h.z + Math.cos(yaw) * l); A.y = Math.max(0, this.g.world.heightAt(A.x, A.z)) + 0.8; this.g.fx.burst(A, this.color, 3, { speed: 3, up: 4, size: 0.5 }); } this.g.audio.play('light'); this.g.cam.shake(0.2); } }); } return w; }
+  /** Everything far from him burns, then everything near. */
+  collapse(d, to, q) { const { x, z } = this.pos, w = 1.25 * q, r = 7.5; this.#haz({ shape: 'circle', x, z, r0: r, r: 30 }, w, 1.2, { land: () => this.#quake(x, z, 26) }); this.#haz({ shape: 'circle', x, z, r }, w + 1.05 * q, 1.2, { land: () => this.#quake(x, z, r) }); return w + 1.05 * q; }
+  /** Lines of light that fall across the player one after the other. */
+  gaze(d, to, q) {
+    const n = this.phase >= 2 ? 6 : 4, gap = 0.42 * q, { combat, player: pl } = this.g;
+    for (let i = 0; i < n; i++) combat.after(i * gap, () => {
+      if (!this.#open) return; const yaw = to + (i % 2 ? 1 : -1) * (0.5 + Math.random() * 0.5), len = 30, x = pl.pos.x + pl.vel.x * 0.3 - Math.sin(yaw) * len / 2, z = pl.pos.z + pl.vel.z * 0.3 - Math.cos(yaw) * len / 2;
+      this.#haz({ shape: 'line', x, z, yaw, len, hw: 1.3 }, 0.85 * q, 0.9, { land: () => { for (let l = 0; l < len; l += 2) { A.set(x + Math.sin(yaw) * l, 0, z + Math.cos(yaw) * l); A.y = Math.max(0, this.g.world.heightAt(A.x, A.z)) + 0.6; this.g.fx.burst(A, this.color, 3, { speed: 3, up: 6, size: 0.45 }); } this.g.audio.play('light'); this.g.cam.shake(0.2); } });
+    });
+    return n * gap + 0.3;
+  }
   breath(d, to, q) { const w = 1 * q, { x, z } = this.pos, r = 15; this.#haz({ shape: 'cone', x, z, yaw: to, r, half: 0.55 }, w, 1.2, { land: () => { this.g.audio.play('storm'); this.g.cam.shake(0.3); for (let i = 0; i < 50; i++) { const a = to + (Math.random() - 0.5) * 1.05, v = 14 + Math.random() * 20; this.g.fx.emit(x + Math.sin(to) * 2, this.pos.y + this.height * 0.5, z + Math.cos(to) * 2, Math.sin(a) * v, -2, Math.cos(a) * v, i % 4 ? this.color : '#ffffff', 0.8, 0.7); } } }); return w; }
   orbs(d, to, q) {
     const { combat, player: pl, audio } = this.g, w = 0.75 * q, n = this.phase >= 2 ? 9 : 6;
@@ -145,7 +160,7 @@ export class Bosses {
   constructor(g) { this.g = g; this.current = null; }
   get engaged() { return !!this.current?.engaged && this.current.alive; }
   spot(id) { return this.g.world.landmarks[BOSSES[id].landmark].position; }
-  clear() { if (this.current) { this.g.combat.cancel(this.current); this.current.model.group.removeFromParent(); this.current = null; } this.g.hud.boss(null); }
+  clear() { if (this.current) { if (this.current.id === 'ruin') this.g.fate.over(); this.g.combat.cancel(this.current); this.current.model.group.removeFromParent(); this.current = null; } this.g.hud.boss(null); }
   summon(id) { this.clear(); this.current = new Boss(this.g, id, this.spot(id)); return this.current; }
   update(dt) {
     const { player: pl, save } = this.g, b = this.current;
@@ -154,6 +169,6 @@ export class Bosses {
       if (b.fade > 2.6 || (!b.engaged && Math.hypot(pl.pos.x - b.spot.x, pl.pos.z - b.spot.z) > 230)) this.clear();
       return;
     }
-    for (const id of Object.keys(BOSSES)) { if (save.bosses.includes(id)) continue; const s = this.spot(id); if (Math.hypot(pl.pos.x - s.x, pl.pos.z - s.z) < 180) { this.summon(id); return; } }
+    for (const id of Object.keys(BOSSES)) { if (save.bosses.includes(id) || (id === 'ruin' && !this.g.fate.waiting)) continue; const s = this.spot(id); if (Math.hypot(pl.pos.x - s.x, pl.pos.z - s.z) < 180) { this.summon(id); return; } }
   }
 }
