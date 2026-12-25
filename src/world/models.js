@@ -1,7 +1,7 @@
 // Characters. Contract: createHero() and createEnemy(modelId, color, scale).
 import * as THREE from 'three';
 import { SHARED, blend } from './toon.js';
-import { B, Humanoid } from './rig.js';
+import { B, Humanoid, STANCES } from './rig.js';
 import { DETAIL, FIG, dress, faceMaterial, makeAt } from '../art/gamefigure.js';
 import { banditBody, demonBody, heroBody } from '../art/figures.js';
 import * as N from '../art/figures2.js';
@@ -69,7 +69,7 @@ export function createHero() {
   rings.count = 0; rings.visible = false; rings.frustumCulled = false; rings.renderOrder = 6;
   h.bones[B.head].add(rings);
 
-  let demon = false, demonK = 0, t = 0;
+  let demon = false, demonK = 0, t = 0, styled = 'sword';
   return {
     group, height: 1.85, radius: 0.4,
     setAura(hex) { if (hex === null || hex === undefined) auraTarget = 0; else { auraTarget = 1; auraMat.uniforms.uColor.value.set(hex); aura.visible = true; } },
@@ -79,6 +79,7 @@ export function createHero() {
       for (let i = 0; i < n; i++) rings.setColorAt(i, tint.set(list[i]));
       rings.instanceColor.needsUpdate = true;
     },
+    setStyle(kind) { if (kind === styled) return; styled = kind; Object.assign(h.o, { foreR: 0, foreL: 0, handR: 0, armOut: 0, heavyArm: false }, STANCES[kind] || STANCES.sword); },
     setDemonForm(on) { demon = !!on; h.normalMat = demon ? FIG.form : FIG.body; },
     update(dt, state) {
       t += dt;

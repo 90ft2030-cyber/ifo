@@ -3,9 +3,13 @@ import { createHero } from '../world/models.js';
 import { STAGES, POWERS, POWER_ORDER, BOSSES } from '../data/lore.js';
 import { cleanName } from './save.js';
 import { REALM_COLOR } from './player.js';
-import { LIGHT } from './moves.js';
+import { LIGHT, trailOf } from './moves.js';
+import { KINDS, RARITY } from '../data/items.js';
+import { Hand } from './gear.js';
+import { streak } from './arts.js';
 
-const POSES = [LIGHT[0], LIGHT[1], LIGHT[4]].map((m) => m.dur); // how long each animation slot plays on a friend's hero
+const POSES = [LIGHT[0], LIGHT[1], LIGHT[4], LIGHT[0], LIGHT[4]].map((m) => m.dur); // how long each animation slot plays on a friend's hero
+const KIND_IDS = Object.keys(KINDS), OWN = RARITY.length; // OWN: the blood weapon, in place of a rarity
 
 const BOSS_IDS = Object.keys(BOSSES), RATE = 0.1, FAR = 260, MAX = 12;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), r2 = (n) => Math.round(n * 100) / 100;
@@ -18,7 +22,7 @@ export function readPeer(d) {
   const a = arr(d.a), c = arr(d.c), b = arr(d.b), r = arr(d.r);
   return {
     name: cleanName(d.n) || 'محارب', x: d.p[0], y: d.p[1], z: d.p[2], yaw: Number.isFinite(d.y) ? wrap(d.y) : 0, speed: num(d.s, 0, 60), flags: int(d.f, 63), stage: int(d.st, STAGES.length - 1), hp: num(d.h, 0, 1),
-    swing: int(a[0], 1e9), combo: int(a[1], 2), cast: int(c[0], 1e9), power: POWER_ORDER[int(c[1], POWER_ORDER.length - 1)],
+    swing: int(a[0], 1e9), combo: int(a[1], 4), kind: KIND_IDS[int(a[2], KIND_IDS.length - 1)], rarity: a.length > 3 ? int(a[3], OWN) : OWN, cast: int(c[0], 1e9), power: POWER_ORDER[int(c[1], POWER_ORDER.length - 1)],
     boss: BOSS_IDS[int(b[0], BOSS_IDS.length - 1)], dealt: num(b[1], 0, 1e6), kills: int(b[2], 1e6), rings: POWER_ORDER.map((_, i) => int(r[i], 4)),
   };
 }
@@ -46,8 +50,8 @@ export class Net {
   hitBoss(foe, dmg) { this.bossI = BOSS_IDS.indexOf(foe.id); this.dealt += dmg / foe.maxHp; }
   leave() { this.inWorld = false; this.sent = ''; this.room?.presence({ p: null }).catch(() => {}); }
   #send() {
-    const { player: p, save, mode, settings } = this.g, f = (p.grounded || p.swimming ? F.ground : 0) | (p.flying ? F.fly : 0) | (p.meditating ? F.med : 0) | (p.dead ? F.dead : 0) | (p.demon > 0 ? F.demon : 0) | (mode === 'play' ? 0 : F.away);
-    const me = { n: cleanName(settings.name), p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), s: mode === 'play' ? r2(p.speed) : 0, f, st: save.stage, h: r2(p.hp / p.maxHp), a: [this.swings, this.combo], c: [this.casts, this.power], b: [this.bossI, Math.round(this.dealt * 1e4) / 1e4, this.kills], r: POWER_ORDER.map((id) => Math.ceil((save.rings[id] || 0) / 2.5)) };
+    const { player: p, save, mode, settings, gear } = this.g, f = (p.grounded || p.swimming ? F.ground : 0) | (p.flying ? F.fly : 0) | (p.meditating ? F.med : 0) | (p.dead ? F.dead : 0) | (p.demon > 0 ? F.demon : 0) | (mode === 'play' ? 0 : F.away);
+    const me = { n: cleanName(settings.name), p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), s: mode === 'play' ? r2(p.speed) : 0, f, st: save.stage, h: r2(p.hp / p.maxHp), a: [this.swings, this.combo, KIND_IDS.indexOf(gear.held.kind), gear.held.blood ? OWN : gear.held.rarity], c: [this.casts, this.power], b: [this.bossI, Math.round(this.dealt * 1e4) / 1e4, this.kills], r: POWER_ORDER.map((id) => Math.ceil((save.rings[id] || 0) / 2.5)) };
     const s = JSON.stringify(me); if (s === this.sent) return; this.sent = s; this.room.presence(me).catch(() => {});
   }
 
@@ -79,7 +83,7 @@ export class Net {
     const aura = demon || d.flags & F.med || (o.flying && d.speed > 30) ? o.color : null; if (aura !== o.aura) { o.aura = aura; o.hero.setAura(aura); }
     const rings = d.rings.join(); if (rings !== o.rings) { o.rings = rings; o.hero.setRings(d.rings.flatMap((n, i) => Array(n).fill(POWERS[POWER_ORDER[i]].color))); }
     const near = g.mode === 'play' && Math.hypot(d.x - g.player.pos.x, d.z - g.player.pos.z) < 120;
-    if (d.swing > was.swing) { o.swingT = 0; if (near) g.fx.slash(o, d.combo, o.color, POSES[d.combo] * 1.15); }
+    if (d.swing > was.swing) { o.swingT = 0; const how = trailOf(d.kind, d.combo); if (near && how === 'arc') g.fx.slash(o, d.combo === 3 ? 2 : Math.min(2, d.combo), o.color, POSES[d.combo] * 1.15); else if (near) streak(g.fx, o, o.color, how === 'fist' ? 1.9 : 4, how === 'fist'); }
     if (d.cast > was.cast && near) this.#show(o, POWERS[d.power].color);
     if (d.dealt > was.dealt || d.kills > was.kills) this.#help(d, d.dealt - was.dealt, d.kills > was.kills);
   }
@@ -112,6 +116,7 @@ export class Net {
       const dead = !!(d.flags & F.dead); o.deadT = dead ? Math.min(1, o.deadT + dt / 0.9) : 0;
       o.pivot.visible = o.pos.distanceTo(eye) < FAR; if (!o.pivot.visible) continue;
       o.hero.update(dt, { speed: o.age > 1 ? 0 : d.speed, grounded: !!(d.flags & F.ground), flying: o.flying, attack: o.swingT, combo: d.combo, hurt: 0, dead: o.deadT, meditating: !!(d.flags & F.med) });
+      (o.hero.hand ||= new Hand(o.hero)).update(d.kind, d.rarity === OWN ? '#ff4a55' : RARITY[d.rarity].color, d.rarity === OWN);
     }
   }
 }

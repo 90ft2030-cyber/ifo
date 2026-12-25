@@ -3,10 +3,10 @@ import { KINDS, RARITY, SLOTS, ELIXIRS_PER_STAGE, coinsFor, pillPrice, elixirPri
 import { WEAPONS } from '../data/content.js';
 import { CONTINENTS, LANDMARKS } from '../data/lore.js';
 import { stageSpan } from './rules.js';
-import { PILLS } from './moves.js';
+import { PILLS, MOVES } from './moves.js';
 import { glow } from './fx.js';
 
-const V = new THREE.Vector3(), WEAPON_BONE = 26;
+const V = new THREE.Vector3(), WEAPON_BONE = 26, LEFT_HAND = 7;
 export const weapon = (id) => WEAPONS.find((w) => w.id === id) || null;
 const metal = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: e });
 
@@ -38,9 +38,22 @@ function weaponMesh(kind, color) {
   g.traverse((o) => { o.castShadow = !!o.isMesh; }); return g;
 }
 
+/** Puts the right weapon in a hero's hand and folds away the sword the body was made with. Also used for friends. */
+export class Hand {
+  constructor(hero) { this.hero = hero; this.shown = ''; this.held = []; hero.group.traverse((o) => { if (o.isSkinnedMesh) this.bones ||= o.skeleton.bones; }); }
+  #drop() { for (const m of this.held) { m.removeFromParent(); m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); } this.held = []; }
+  /** After the hero moved. */
+  update(kind, color, own) {
+    const want = own && kind === 'sword' ? '' : `${kind}|${color}`, b = this.bones[WEAPON_BONE], fists = kind === 'gauntlets'; this.hero.setStyle(kind);
+    if (want !== this.shown) { this.shown = want; this.#drop(); if (want) { this.held.push(weaponMesh(kind, color)); b.parent.add(this.held[0]); if (fists) { this.held.push(weaponMesh(kind, color)); this.bones[LEFT_HAND].add(this.held[1]); } } }
+    if (!this.held.length) return;
+    for (const m of this.held) { m.position.copy(b.position); m.quaternion.copy(b.quaternion); m.scale.copy(b.scale); if (fists) m.rotateX(Math.PI / 2); } b.scale.setScalar(0.0001);
+  }
+}
+
 /** Weapons, coins, chests, the shop and what falls when you die. */
 export class Gear {
-  constructor(g) { this.g = g; this.chests = []; this.mesh = null; this.bone = null; this.shown = ''; this.land = null; this.dots = []; }
+  constructor(g) { this.g = g; this.chests = []; this.hand = null; this.land = null; this.dots = []; }
   get d() { return this.g.save.gear; }
   get id() { return this.d.cur > 0 ? this.d.slots[this.d.cur - 1] || null : null; }
   /** What is in the hand: a found weapon, or the blood weapon that grows with its owner. */
@@ -48,9 +61,11 @@ export class Gear {
     const w = weapon(this.id); if (w) return { ...w, blood: false, mul: RARITY[w.rarity].mul, color: RARITY[w.rarity].color };
     return { id: null, name: `${KINDS[this.d.kind || 'sword'].name} الدم`, kind: this.d.kind || 'sword', perk: 'none', blood: true, mul: 1 + this.g.save.stage * 0.013, color: '#ff4a55', line: 'ورثته من يوم انولدت، ويكبر معك' };
   }
+  /** Its moves: five light, four heavy, one out of a roll. */
+  get moves() { return MOVES[this.held.kind]; }
   style(s) {
     const h = this.held, k = KINDS[h.kind]; if (s.id === 'plunge') return { ...s, mul: s.mul * k.mul * h.mul };
-    return { ...s, dur: s.dur * k.dur, mul: s.mul * k.mul * h.mul, reach: s.reach * k.reach, half: Math.min(3.2, s.half > 2 ? s.half : s.half * k.half), poise: s.poise * k.poise * (h.perk === 'guardbreak' ? 1.5 : 1), shot: s.blast ? 0 : k.shot || 0 };
+    return { ...s, dur: s.dur * k.dur, mul: s.mul * k.mul * h.mul, reach: s.reach * k.reach, half: Math.min(3.2, s.half > 2 ? s.half : s.half * k.half), poise: s.poise * k.poise * (h.perk === 'guardbreak' ? 1.5 : 1), shot: s.blast ? 0 : s.shot ?? k.shot ?? 0 };
   }
   rarity(id) { return weapon(id)?.rarity ?? 0; }
   get crit() { return (this.held.perk === 'crit' ? 0.14 : 0) + (this.g.fruit.luck > 0 ? 0.3 : 0); }
@@ -142,11 +157,6 @@ export class Gear {
     this.dots = this.chests.filter((c) => !c.open);
     for (const c of this.chests) { c.obj.visible = Math.hypot(c.x - pl.pos.x, c.z - pl.pos.z) < 210; if (c.open && c.k < 1) { c.k = Math.min(1, c.k + dt * 2.4); c.lid.rotation.x = -1.9 * (1 - (1 - c.k) ** 3); } }
   }
-  /** After the hero moved: the found weapon follows the hand and the sword it replaces is folded away. */
-  pose() {
-    const h = this.held, want = h.blood && h.kind === 'sword' ? '' : `${h.kind}|${h.color}`;
-    if (!this.bone) this.g.player.hero.group.traverse((o) => { if (o.isSkinnedMesh) this.bone ||= o.skeleton.bones[WEAPON_BONE]; });
-    if (want !== this.shown) { this.shown = want; if (this.mesh) { this.mesh.removeFromParent(); this.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); this.mesh = null; } if (want) this.bone.parent.add(this.mesh = weaponMesh(h.kind, h.color)); }
-    if (this.mesh) { const b = this.bone; this.mesh.position.copy(b.position); this.mesh.quaternion.copy(b.quaternion); this.mesh.scale.copy(b.scale); b.scale.setScalar(0.0001); }
-  }
+  /** After the hero moved: the weapon follows the hand. */
+  pose() { const h = this.held; if (this.hand?.hero !== this.g.player.hero) this.hand = new Hand(this.g.player.hero); this.hand.update(h.kind, h.color, h.blood); }
 }

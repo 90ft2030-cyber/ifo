@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { createHero } from '../world/models.js';
 import { FLIGHT_STAGE, STAGES, POWERS, WATER_LEVEL } from '../data/lore.js';
 import { playerStats, stageSpan, talentQi } from './rules.js';
-import { difficulty, STAMINA, ROLL, PARRY, PILLS, LIGHT, HEAVY, DASHCUT, PLUNGE } from './moves.js';
+import { release, streak } from './arts.js';
+import { difficulty, STAMINA, ROLL, PARRY, PILLS, LIGHT, PLUNGE, trailOf } from './moves.js';
 
 const { Vector3 } = THREE;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -21,7 +22,7 @@ export class Player {
   }
   reset() {
     this.vel.set(0, 0, 0); this.grounded = false; this.flying = false; this.swimming = false; this.speed = 0;
-    this.swing = -1; this.combo = 0; this.comboWait = 0; this.move = LIGHT[0]; this.struck = 0; this.swingId = 0; this.sinceGround = 0; this.airJumps = 1;
+    this.swing = -1; this.combo = 0; this.comboWait = 0; this.move = LIGHT[0]; this.prey = null; this.struck = 0; this.swingId = 0; this.sinceGround = 0; this.airJumps = 1;
     this.stamina = STAMINA.max; this.stamT = 0; this.roll = -1; this.rollX = this.rollZ = 0; this.rollBack = false; this.perfected = false; this.airRoll = 1; this.afterRoll = 0;
     this.blocking = false; this.blockT = 0; this.blockGap = 1; this.canParry = false; this.blockAim = null; this.lock = null;
     this.pills = PILLS.max; this.pillT = 0; this.pillKills = 0;
@@ -147,7 +148,10 @@ export class Player {
         }
       }
       if (this.roll >= 0) { const v = ROLL.speed * quick * (1 - 0.55 * (this.roll / ROLL.time) ** 2); this.vel.x = this.rollX * v; this.vel.z = this.rollZ * v; }
-      else if (this.swing >= 0 && this.move.lunge && this.struck === 0) { this.vel.x = Math.sin(this.yaw) * this.move.lunge; this.vel.z = Math.cos(this.yaw) * this.move.lunge; }
+      else if (this.swing >= 0 && this.move.lunge && this.struck === 0) {
+        const f = this.prey, gap = f?.alive && this.move.lunge > 0 ? Math.hypot(f.pos.x - this.pos.x, f.pos.z - this.pos.z) - f.radius - 1.1 : 99, v = Math.min(this.move.lunge, Math.max(0, gap) * 12); // a lunge ends at its target, not behind it
+        this.vel.x = Math.sin(this.yaw) * v; this.vel.z = Math.cos(this.yaw) * v;
+      }
       this.#fall(dt, input.held('jump'));
     }
     input.age(dt);
@@ -311,11 +315,11 @@ export class Player {
 
     let s = null;
     if (input.peek('heavy')) {
-      input.take('heavy', 1); s = !this.grounded && !this.flying && !this.swimming && this.sinceGround > 0.16 ? PLUNGE : HEAVY[Math.min(this.combo, 3)];
+      input.take('heavy', 1); s = !this.grounded && !this.flying && !this.swimming && this.sinceGround > 0.16 ? PLUNGE : g.gear.moves.heavy[Math.min(this.combo, 3)];
       if (this.stamina < s.cost * 0.6) { g.audio.play('deny'); return; }
       this.spend(s.cost); g.hud.move(s.name); g.hud.did('heavy');
     } else if ((input.peek('attack') || input.held('attack')) && !this.blocking) {
-      input.take('attack', 1); s = this.afterRoll > 0 && this.grounded ? DASHCUT : { ...LIGHT[this.combo], light: true };
+      input.take('attack', 1); s = this.afterRoll > 0 && this.grounded ? g.gear.moves.dash : { ...g.gear.moves.light[this.combo], light: true };
     } else return;
     s = g.gear.style(s); this.move = s; this.swing = 0; this.struck = 0; this.swingId++; this.blocking = false; this.afterRoll = 0;
     g.net?.swing(s.pose); g.hud.did('attack'); g.audio.play(`swing${s.pose}`);
@@ -323,14 +327,21 @@ export class Player {
 
     const locked = this.lock && Math.hypot(this.lock.pos.x - this.pos.x, this.lock.pos.z - this.pos.z) < 9 ? this.lock : null;
     const t = locked || g.combat.nearest(this.pos, this.flying ? 9 : s.shot || (s.lunge ? 8 : 5.5) * Math.max(1, s.reach / 3), this.yaw, s.shot ? 0.9 : 1.7) || g.combat.nearest(this.pos, 2.6);
+    this.prey = t;
     if (t) {
       const dx = t.pos.x - this.pos.x, dz = t.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1, gap = s.shot ? 0 : d - t.radius - Math.max(1.3, s.reach * 0.45);
       this.face(Math.atan2(dx, dz), s.dur); if (s.lunge) this.yaw = Math.atan2(dx, dz);
       if (gap > 0) { const v = Math.min(15, gap * 9); this.vel.x = dx / d * v; this.vel.z = dz / d * v; if (this.flying) this.vel.y = Math.max(-14, Math.min(14, (t.pos.y + t.height * 0.4 - this.pos.y - 0.6) * 6)); }
     } else if (!this.flying) { const v = Math.max(this.speed, 4.5); this.vel.x = Math.sin(this.yaw) * v; this.vel.z = Math.cos(this.yaw) * v; }
     const big = this.demon > 0 ? 1.35 : 1;
-    g.fx.slash(this, s.pose, s.heavy ? '#fff0c2' : this.color, s.dur * 1.15, big * (s.id === 'whirl' ? 1.35 : s.heavy ? 1.15 : 1));
-    if (s.id === 'whirl') g.combat.after(0.2, () => { if (this.swing >= 0 && this.move === s) { g.fx.slash({ pos: this.pos, yaw: this.yaw + Math.PI }, 1, this.color, 0.5, big * 1.35); g.audio.play('swing2'); } });
+    if (!s.beat) this.#trail(s, big);
+    if (s.spin) g.combat.after(0.2, () => { if (this.swing >= 0 && this.move === s) { g.fx.slash({ pos: this.pos, yaw: this.yaw + Math.PI }, 1, this.color, 0.5, big * 1.35); g.audio.play('swing2'); } });
+  }
+  /** Drawn when the swing starts, or at every blow of a flurry. */
+  #trail(s, big = this.demon > 0 ? 1.35 : 1) {
+    const { fx, gear } = this.g, how = trailOf(gear.held.kind, s.pose), color = s.heavy ? '#fff0c2' : this.color;
+    if (how === 'arc') fx.slash(this, s.pose === 3 ? 2 : Math.min(2, s.pose), color, s.dur * 1.15, big * Math.min(1.5, Math.max(0.8, s.reach / 3 || 1)) * (s.spin ? 1.15 : 1));
+    else streak(fx, this, color, s.reach * big * (how === 'fist' ? 0.7 : 1), how === 'fist', how === 'fist' && s.pose !== 4 ? (this.struck % 2 ? 0.22 : -0.22) * (s.pose === 1 ? -1 : 1) : 0);
   }
   #blast(s, x, z) {
     const g = this.g, at = { x, y: this.pos.y + 0.3, z };
@@ -340,6 +351,8 @@ export class Player {
     g.cam.shake(0.45); g.audio.play('boom');
   }
   #land(s) {
+    if (s.beat) { this.#trail(s); if (this.struck > 1) this.g.audio.play('swing0'); }
+    if (s.art) release(this.g, this, s);
     if (s.blast) { this.#blast(s, this.pos.x + Math.sin(this.yaw) * 2, this.pos.z + Math.cos(this.yaw) * 2); return; }
     const g = this.g, reach = s.reach * (this.demon > 0 ? 1.3 : 1); let hit = false;
     if (s.shot) for (let i = 1; i < 12; i++) g.combat.after(i * 0.012, () => g.fx.emit(this.pos.x + Math.sin(this.yaw) * i * s.shot / 12, this.pos.y + 1.1, this.pos.z + Math.cos(this.yaw) * i * s.shot / 12, 0, 0.3, 0, g.gear.held.color, 0.5, 0.3));
@@ -363,6 +376,8 @@ export class Player {
     }
     this.tumble.rotation.set(tilt, spin, 0); this.tumble.position.set(0, mid - mid * Math.cos(tilt) + up, -mid * Math.sin(tilt));
   }
+  /** How far into its animation the swing is. A flurry plays only the strike, once per blow. */
+  #beat() { const k = Math.min(1, this.swing), n = this.move.beat ? this.move.hits.length : 0; return n ? 0.24 + (k >= 1 ? 1 : (k * n) % 1) * 0.4 : k; }
   /** The qi aura shows while power is flowing, not all the time. */
   #aura(dt) {
     this.glow = Math.max(0, this.glow - dt);
@@ -372,7 +387,7 @@ export class Player {
   #animate(dt) {
     this.#aura(dt); this.#pose();
     this.pivot.rotation.set(this.lean, this.yaw, this.bank);
-    this.hero.update(dt, { speed: this.speed, grounded: this.grounded || this.swimming, flying: this.flying, attack: this.swing >= 0 ? (this.move.id === 'plunge' ? 0.45 : Math.min(1, this.swing)) : this.blocking ? 0.3 : -1, combo: this.swing >= 0 ? this.move.pose : 1, hurt: this.hurt, dead: this.dead || this.downed ? Math.min(1, this.deadT / 0.9) : 0, meditating: this.meditating || (this.roll >= 0 && this.roll < ROLL.time * 0.75) });
+    this.hero.update(dt, { speed: this.speed, grounded: this.grounded || this.swimming, flying: this.flying, attack: this.swing >= 0 ? (this.move.id === 'plunge' ? 0.45 : this.#beat()) : this.blocking ? 0.3 : -1, combo: this.swing >= 0 ? this.move.beat && this.g.gear.held.kind === 'gauntlets' ? (this.move.pose + Math.floor(Math.min(0.999, this.swing) * this.move.hits.length)) % 2 : this.move.pose : 1, hurt: this.hurt, dead: this.dead || this.downed ? Math.min(1, this.deadT / 0.9) : 0, meditating: this.meditating || (this.roll >= 0 && this.roll < ROLL.time * 0.75) });
     this.g.gear.pose(); this.pivot.visible = !(this.g.cam.clear < 1.4);
   }
 }

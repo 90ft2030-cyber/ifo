@@ -1,4 +1,5 @@
-import { LIGHT, HEAVY, STAMINA, ROLL, DIFFICULTY } from '../../src/game/moves.js';
+import { KINDS } from '../../src/data/items.js';
+import { MOVES, LIGHT, HEAVY, STAMINA, ROLL, DIFFICULTY } from '../../src/game/moves.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../../src/game/rules.js';
@@ -86,6 +87,17 @@ test('rank letters: every stage has one, out of range is clamped', () => {
   assert.equal(R.rankLetter(1e9), RANK_LETTERS.at(-1));
   assert.ok(RANK_LETTERS.length >= STAGES.length);
   assert.equal(new Set(RANK_LETTERS).size, RANK_LETTERS.length);
+});
+
+test('moves: every weapon kind has its own full set, close to the sword in strength', () => {
+  assert.deepEqual(Object.keys(MOVES).sort(), Object.keys(KINDS).sort());
+  const worth = (m) => m.mul * m.hits.length + (m.art ? m.mul * m.art.mul * { wave: 1, fissure: 1, rain: 4, tornado: 3 }[m.art.id] : 0), sum = (l, f) => l.reduce((n, m) => n + f(m), 0), names = new Set();
+  for (const [kind, set] of Object.entries(MOVES)) {
+    assert.equal(set.light.length, LIGHT.length); assert.equal(set.heavy.length, HEAVY.length);
+    for (const m of [...set.light, ...set.heavy, set.dash]) { assert.ok(m.hits.length && m.hits.every((h, i) => h > (m.hits[i - 1] ?? 0) && h < 1), `${kind} ${m.id || 'light'}`); assert.ok(m.mul > 0 && m.dur > 0 && m.half > 0 || m.blast, kind); }
+    for (const [i, m] of set.heavy.entries()) { assert.equal(m.id, HEAVY[i].id); assert.equal(m.cost, HEAVY[i].cost); assert.ok(!names.has(m.name), m.name); names.add(m.name); const k = worth(m) / worth(HEAVY[i]); assert.ok(k > 0.7 && k < 1.35, `${kind} ${m.id}: ${k}`); }
+    const pace = sum(set.light, worth) / sum(set.light, (m) => m.dur) / (sum(LIGHT, worth) / sum(LIGHT, (m) => m.dur)); assert.ok(pace > 0.85 && pace < 1.2, `${kind} light: ${pace}`);
+  }
 });
 
 test('moves: hits land inside the swing, costs fit the stamina bar', () => {

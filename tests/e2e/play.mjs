@@ -213,6 +213,28 @@ await check('fight: difficulty is picked in the pause menu and kept', async () =
 });
 await f.ctx.close();
 }
+if (part('arms')) {
+const kinds = { sword: 'sw_lastoath', spear: 'sp_dawn', sabre: 'sb_ember', gauntlets: 'ga_sunfire', fan: 'fa_palm' };
+const f = await arena(); await f.debug('giveQi', 9000); await f.debug('clearFoes'); const far = await f.debug('gateAt', 0); await f.debug('teleport', far.x + 40, far.z);
+const rest = () => f.until(() => { window.__game.debug.clearFoes(); const s = window.__game.state(); return s.swing < 0 && !s.chain && s.stamina >= 99 && s.grounded && !s.dead; });
+/** One move from rest at a foe `ahead` metres away: how many blows were counted. */
+const blow = async (n, key, ahead) => {
+  await heal(f); await rest(); await f.debug('foe', 'wolf', ahead, 18, 30); await f.debug('combo', n); const before = (await f.st()).swings; await f.p.keyboard.press(key, { delay: 60 }); await f.until((b) => window.__game.state().swings > b, before);
+  return f.p.evaluate(() => new Promise((ok) => { let top = 0, t = 0; const go = () => { const g = window.__game, s = g.state(); g.debug.setHp(1e9); top = Math.max(top, s.chain); if (s.swing < 0) t++; if (t > 45) ok(top); else requestAnimationFrame(go); }; go(); }));
+};
+for (const [kind, id] of Object.entries(kinds)) await check(`arms: every move of the ${kind} lands, without errors`, async () => {
+  await f.debug('give', id); await f.until((id) => { const g = window.__game; if (g.state().weapon === id) return true; g.debug.hold(id); }, id); must((await f.st()).kind === kind, 'wrong kind');
+  for (let n = 0; n < 5; n++) must((await blow(n, 'KeyJ', 2.6)) > 0, `light ${n} hit nothing`);
+  for (let n = 0; n < 4; n++) must((await blow(n, 'KeyK', 3)) > 0, `heavy ${n} hit nothing`);
+  must(!f.errors.length, f.errors[0]);
+});
+await check('arms: a crescent and a crack in the ground reach a far foe; swapping the weapon ends them', async () => {
+  await f.debug('hold', 'fa_palm'); must((await blow(0, 'KeyK', 13)) > 0, 'the crescent fell short'); await f.debug('hold', 'sb_ember'); must((await blow(3, 'KeyK', 11)) > 0, 'the crack fell short');
+  await rest(); await f.debug('foe', 'wolf', 11, 18, 30); await f.debug('combo', 3); await f.until(() => !window.__game.state().chain); await f.p.keyboard.press('KeyK', { delay: 60 }); await f.p.evaluate(() => new Promise((ok) => { const go = () => { const g = window.__game; if (g.state().struck > 0 && g.state().move === 'slam') { g.debug.hold('fa_palm'); ok(); } else requestAnimationFrame(go); }; go(); }));
+  await f.p.waitForTimeout(900); must((await f.st()).chain === 0, 'it went on with another weapon');
+});
+await f.ctx.close();
+}
 if (part('foes')) {
 const f = await arena(), state = (k) => f.p.evaluate((k) => window.__game.state()[k], k);
 await check('fight: Tab locks on, every kind of enemy fights without errors', async () => {
@@ -350,6 +372,10 @@ await check('friends: two players see each other move, by name', async () => {
   await B.until(([x, z]) => { const f = window.__game.state().friends[0]; return f && Math.hypot(f.x - x, f.z - z) < 1.5; }, [now.x, now.z]);
   must((await B.st()).friends[0].name === 'Msm فهد', `name ${(await B.st()).friends[0].name}`);
 });
+await check('friends: they see the weapon in your hand and its own moves', async () => {
+  await A.debug('give', 'sp_dawn'); await A.debug('hold', 'sp_dawn'); await B.until(() => window.__game.state().friends[0].kind === 'spear'); await A.debug('combo', 3); await A.press('KeyJ'); await B.frames(12);
+  await A.debug('give', 'ga_sunfire'); await A.debug('hold', 'ga_sunfire'); await B.until(() => window.__game.state().friends[0].kind === 'gauntlets'); await A.press('KeyJ'); await B.frames(12); must(!B.errors.length, B.errors[0]);
+});
 await check('friends: the pause list walks you to a friend', async () => {
   await A.debug('teleport', 300, 120); await A.frames(6); const a = await A.st(); await B.until((x) => Math.abs(window.__game.state().friends[0].x - x) < 2, a.x);
   await B.press('Escape'); await B.p.getByRole('button', { name: 'روح له' }).click(); await B.until(() => window.__game.state().mode === 'play'); const b = await B.st(); must(Math.hypot(a.x - b.x, a.z - b.z) < 8, 'not beside the friend');
@@ -360,7 +386,7 @@ await check('friends: a boss beaten together falls for both', async () => {
   await A.debug('hurtBoss', 1); await B.until(() => window.__game.state().bosses.includes('earth'));
 });
 await check('friends: leaving removes the player, and nothing logged an error', async () => {
-  await B.p.close(); await A.until(() => window.__game.state().friends.length === 0); must(!A.errors.length && !B.errors.length, A.errors[0] || B.errors[0]);
+  await B.p.goto('about:blank'); await B.p.close(); /* a page closed at once can lose the stand-in room's goodbye */ await A.until(() => window.__game.state().friends.length === 0); must(!A.errors.length && !B.errors.length, A.errors[0] || B.errors[0]);
 });
 
 }

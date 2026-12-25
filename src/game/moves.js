@@ -38,4 +38,37 @@ export const HEAVY = [
   { id: 'slam', name: 'شقّ الجبل', dur: 0.8, hits: [0.5], mul: 2.7, reach: 0, half: 0, pose: 2, poise: 75, heavy: true, knock: 11, up: 6, leap: 1.7, blast: 4.8, cost: 26 },
 ];
 export const DASHCUT = { id: 'dash', dur: 0.4, hits: [0.34], mul: 1.25, reach: 3.7, half: 1, pose: 1, poise: 18, knock: 5, lunge: 13 };
+
+// Every weapon kind fights its own way. Light and heavy moves keep the sword's rhythm of five and four; numbers are before the kind's own multipliers (items.js).
+// pose = slot in the hero's animation set of that kind (rig.js); beat = the pose is played once per hit; art = what the move sends out (arts.js).
+const light = (dur, hits, mul, reach, half, pose, o = {}) => ({ dur, hits, mul, reach, half, pose, poise: 8, ...o });
+const last = (dur, hits, mul, reach, half, pose, o = {}) => light(dur, hits, mul, reach, half, pose, { poise: 24, heavy: true, knock: 9, up: 3.5, ...o });
+const as = (i, o) => ({ ...HEAVY[i], ...o });
+export const MOVES = {
+  sword: { light: LIGHT, heavy: HEAVY, dash: DASHCUT },
+  spear: {
+    light: [light(0.32, [0.38], 0.78, 2.9, 0.9, 0), light(0.3, [0.38], 0.72, 2.9, 0.9, 3), light(0.4, [0.25, 0.7], 0.5, 3, 0.8, 0, { beat: true, poise: 5 }), light(0.34, [0.42], 0.8, 2.5, 2.1, 1), last(0.52, [0.42], 1.5, 3.2, 1.2, 2)],
+    heavy: [as(0, { name: 'رمح الشهاب', reach: 5.4, half: 0.5, pose: 0, lunge: 26 }), as(1, { name: 'رفعة القصبة', pose: 4, reach: 3 }), as(2, { name: 'عجلة الرمح', reach: 3.3, pose: 1 }), as(3, { name: 'مطر الرماح', dur: 0.72, mul: 1.1, leap: 1.1, blast: 3, poise: 40, pose: 2, art: { id: 'rain', mul: 0.36 } })],
+    dash: { ...DASHCUT, pose: 0, reach: 4.2, half: 0.7, lunge: 17 },
+  },
+  sabre: {
+    light: [light(0.38, [0.4], 0.95, 2.7, 1.5, 0, { poise: 10 }), light(0.38, [0.4], 0.95, 2.7, 1.5, 1, { poise: 10 }), light(0.36, [0.42], 0.85, 2.7, 1.1, 3, { poise: 10 }), last(0.6, [0.44], 1.85, 3.2, 1.3, 2, { poise: 30 }), light(0.3, [0.4], 0.7, 2.7, 1.6, 0)],
+    heavy: [as(0, { name: 'هجمة الثور', dur: 0.62, reach: 3.4, half: 1.2, pose: 0, lunge: 16, knock: 10 }), as(1, { name: 'قلعة الجذور', pose: 3, up: 11 }), as(2, { name: 'رحى الحديد', hits: [0.34, 0.68], mul: 1.2, pose: 0, poise: 26 }), as(3, { name: 'صدع الأرض', dur: 0.82, mul: 1.6, blast: 3.6, art: { id: 'fissure', mul: 0.62 } })],
+    dash: { ...DASHCUT, pose: 3, half: 1.2, poise: 24 },
+  },
+  gauntlets: {
+    light: [light(0.28, [0.4], 0.66, 2.6, 1, 0), light(0.28, [0.4], 0.66, 2.6, 1, 1), light(0.28, [0.4], 0.66, 2.6, 1, 0), light(0.4, [0.2, 0.7], 0.48, 2.6, 1, 1, { beat: true, poise: 6 }), last(0.48, [0.42], 1.5, 2.9, 1.1, 2, { up: 6, knock: 4 })],
+    heavy: [as(0, { name: 'مية قبضة', dur: 0.9, hits: [0.07, 0.21, 0.35, 0.49, 0.63, 0.77, 0.92], mul: 0.29, reach: 3.2, half: 0.9, pose: 0, lunge: 9, poise: 8, knock: 1, beat: true }), as(1, { name: 'قبضة الصاعد', pose: 2, up: 12, leap: 0.9 }), as(2, { name: 'كفّين الريح', dur: 0.62, hits: [0.42], mul: 1.3, reach: 3, half: 1.3, spin: 0, pose: 4, poise: 40, knock: 10, range: 9, width: 1.9, art: { id: 'wave', mul: 0.8 } }), as(3, { name: 'مطرقة الجبل', pose: 3, leap: 2.4, blast: 5.4, mul: 2.6 })],
+    dash: { ...DASHCUT, pose: 0, reach: 3, lunge: 18, knock: 8 },
+  },
+  fan: {
+    light: [light(0.34, [0.38], 0.8, 2.7, 1.4, 0), light(0.34, [0.38], 0.8, 2.7, 1.4, 1), light(0.3, [0.38], 0.74, 2.7, 1.4, 0), light(0.3, [0.38], 0.74, 2.7, 1.4, 1), last(0.54, [0.42], 0.8, 3, 1.4, 2, { shot: 0, range: 15, width: 1.7, art: { id: 'wave', mul: 1 } })],
+    heavy: [as(0, { name: 'هبّة الهلال', mul: 0.6, reach: 3, half: 1, lunge: 0, pose: 3, shot: 0, range: 18, width: 2.3, art: { id: 'wave', mul: 1.8 } }), as(1, { name: 'رقصة النسيم', dur: 0.56, pose: 2, reach: 3.6, lunge: -13, up: 7 }), as(2, { name: 'دوّامة الورق', pose: 0, reach: 5.2, knock: -9 }), as(3, { name: 'زوبعة الكف', dur: 0.74, hits: [0.45], mul: 0.5, reach: 3, half: 1.3, leap: 0.6, blast: 0, poise: 40, knock: 3, pose: 3, shot: 0, art: { id: 'tornado', mul: 1.02 } })],
+    dash: { ...DASHCUT, pose: 1, half: 1.3 },
+  },
+};
+// How the blow is drawn: a curved trail, or a straight streak for these poses.
+const STREAK = { spear: { 0: 'jab', 3: 'jab' }, gauntlets: { 0: 'fist', 1: 'fist', 2: 'fist', 4: 'fist' } };
+export const trailOf = (kind, pose) => STREAK[kind]?.[pose] || 'arc';
+
 export const PLUNGE = { id: 'plunge', name: 'هبوط النيزك', dur: 9, hits: [], mul: 2.2, pose: 2, poise: 60, blast: 4.4, cost: 20 };

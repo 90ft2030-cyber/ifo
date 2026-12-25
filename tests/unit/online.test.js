@@ -48,7 +48,12 @@ test('cloud: a viewer who may not write falls back quietly', async () => {
 test('friends: hostile or broken state never gets through', () => {
   for (const d of [null, {}, { p: 'x' }, { p: [0, 0] }, { p: [0, NaN, 0] }, { p: [1e9, 0, 0] }, { p: [0, 1e9, 0] }, { p: null }]) assert.equal(readPeer(d), null);
   const d = readPeer({ p: [1, 2, 3], n: { a: 1 }, y: 'x', s: 1e99, f: -4, st: 9999, h: 40, a: [NaN, 77], c: 'zz', b: [99, -5, 'k'], r: [1e9, 'x'] });
-  assert.equal(d.name, 'محارب'); assert.equal(d.speed, 60); assert.equal(d.stage, 18); assert.equal(d.hp, 1); assert.equal(d.combo, 2); assert.equal(d.dealt, 0); assert.equal(d.rings[0], 4); assert.ok(d.boss && d.power);
+  assert.equal(d.name, 'محارب'); assert.equal(d.speed, 60); assert.equal(d.stage, 18); assert.equal(d.hp, 1); assert.equal(d.combo, 4); assert.equal(d.kind, 'sword'); assert.equal(d.dealt, 0); assert.equal(d.rings[0], 4); assert.ok(d.boss && d.power);
+});
+
+test('friends: the weapon in their hand arrives, and a page from before it still works', () => {
+  const at = (a) => readPeer({ p: [0, 0, 0], a }); assert.equal(at([3, 1]).kind, 'sword'); assert.equal(at([3, 1]).rarity, 5); assert.equal(at([3, 3, 1, 2]).kind, 'spear'); assert.equal(at([3, 3, 1, 2]).rarity, 2);
+  for (const bad of [[1, 1, -4, -4], [1, 1, 1e9, 1e9], [1, 1, 'x', null], [1, 1, {}, []]]) { const d = at(bad); assert.ok(d.kind && d.rarity >= 0 && d.rarity <= 5); }
 });
 
 test('friends: names are one short clean line', () => {

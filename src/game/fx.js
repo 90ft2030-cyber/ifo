@@ -36,7 +36,7 @@ export class Fx {
   constructor(g) {
     this.g = g; this.list = []; this.low = g.settings.quality === 'low';
     this.#particles(this.low ? 700 : 1800);
-    this.arcs = [0, 1, 2].map(() => this.#arcGeo(1.0, 3.1, 2.1));
+    this.crescent = this.#arcGeo(0.62, 1, 1.25); this.arcs = [0, 1, 2].map(() => this.#arcGeo(1.0, 3.1, 2.1));
   }
 
   // ---- particles: one Points object, simulated on the CPU
@@ -83,6 +83,8 @@ export class Fx {
       this.emit(pos.x + c * q, pos.y + Math.random() * h, pos.z + s * q, (-s * spin - c * inward) * q * 0.7, up * rnd(0.6, 1), (c * spin - s * inward) * q * 0.7, color, size * rnd(0.6, 1.2), life, { drag: 0.6 });
     }
   }
+
+  ground(x, z) { return Math.max(0, this.g.world.heightAt(x, z)); }
 
   // ---- transient meshes
   add(obj, life, step, end) {

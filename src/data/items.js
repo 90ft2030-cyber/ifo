@@ -6,10 +6,10 @@ export const RARITY = [
 // Factors on every sword move: how long it takes, how hard it hits, how far and how wide it reaches.
 export const KINDS = {
   sword:     { name: 'سيف',   dur: 1,    mul: 1,    reach: 1,    half: 1,    poise: 1,    line: 'متوازن، يصلح لكل قتال' },
-  spear:     { name: 'رمح',   dur: 1.08, mul: 0.98, reach: 1.5,  half: 0.5,  poise: 1.1,  line: 'يوصل بعيد، ويضرب اللي قدامك بس' },
-  sabre:     { name: 'بتّار', dur: 1.28, mul: 1.36, reach: 1.12, half: 1.15, poise: 1.7, line: 'ثقيل، ويكسر التوازن بسرعة' },
-  gauntlets: { name: 'قفازات', dur: 0.74, mul: 0.72, reach: 0.82, half: 1.1,  poise: 1.05, line: 'ضربات سريعة من قريب' },
-  fan:       { name: 'مروحة', dur: 1.02, mul: 0.84, reach: 0.95, half: 1.1,  poise: 0.7,  line: 'ترسل ريح تجرح من بعيد', shot: 15 },
+  spear:     { name: 'رمح',   dur: 1.08, mul: 0.98, reach: 1.5,  half: 0.5,  poise: 1.1,  line: 'طعنات توصل بعيد، ومطر رماح من فوق' },
+  sabre:     { name: 'بتّار', dur: 1.28, mul: 1.36, reach: 1.12, half: 1.15, poise: 1.7, line: 'ثقيل، يكسر التوازن ويشق الأرض' },
+  gauntlets: { name: 'قفازات', dur: 0.74, mul: 0.72, reach: 0.82, half: 1.1,  poise: 1.05, line: 'لكمات سريعة من قريب، ومية قبضة' },
+  fan:       { name: 'مروحة', dur: 1.02, mul: 0.84, reach: 0.95, half: 1.1,  poise: 0.7,  line: 'ريح تجرح من بعيد، وزوبعة تسحبهم', shot: 15 },
 };
 export const PERKS = {
   bleed: 'ينزّف', burn: 'يحرق', chill: 'يجمّد أحيانًا', lifesteal: 'يرجّع لك دم', qi: 'يرجّع مانا', stamina: 'يرجّع تحمّل', crit: 'ضربات حرجة أكثر', guardbreak: 'يكسر التوازن أسرع', none: 'بدون خاصية',
