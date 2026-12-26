@@ -46,7 +46,7 @@ function bake() {
       g = 0.12 * (1 - Math.min(1, lava));
     } else if (land === 4) {
       put(PAL.lav); mx(PAL.lav2, smooth(0.4, 0.65, n1) * 0.7); mx(PAL.pink, smooth(0.55, 0.75, fbm(x * 0.012 + 90, z * 0.012, 2)) * 0.75); mx(PAL.white, smooth(0.6, 0.85, n2) * 0.35);
-      mx(PAL.cliff, steep * 0.95); g = 0.85 * (1 - steep);
+      mx(PAL.cliff, steep * 0.95); g = 0.85 * (1 - steep); violet = -1; // -1 marks heavenly ground: gold runs in its seams
     } else if (land === 3) {
       put(PAL.dred); mx(PAL.dred2, smooth(0.4, 0.62, n1)); mx(PAL.dviolet, steep * 0.8);
       lava = smooth(0.46, 0.6, fbm(x * 0.017 + 7, z * 0.017, 3)) * 0.9; violet = 1; crack = 0.3; g = 0.3 * (1 - steep);
@@ -129,9 +129,27 @@ export function createGround(scene, high, detail) {
         float hot = (1.-smoothstep(.02,.05+.22*lv, vein))*smoothstep(.05,.35,lv);
         hot = max(hot, smoothstep(1.4, 2.2, vMask.y));
         float pulse = .75 + .25*sin(uTime*1.3 + db.r*20.);
-        vec3 lc = mix(mix(vec3(1.,.13,.03), vec3(1.,.62,.12), smoothstep(.45,1.,hot)*da.r*1.5), mix(vec3(.34,.08,1.), vec3(.85,.5,1.), hot*da.r), vMask.z);
+        vec3 lc = mix(mix(vec3(1.,.13,.03), vec3(1.,.62,.12), smoothstep(.45,1.,hot)*da.r*1.5), mix(vec3(.34,.08,1.), vec3(.85,.5,1.), hot*da.r), max(vMask.z, 0.));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05,.01,.02), smoothstep(0.,.3,hot)*.7);
-        lavaGlow = lc*hot*pulse*1.25;`)
+        lavaGlow = lc*hot*pulse*1.25;
+        float away = distance(cameraPosition, vW), close = smoothstep(130., 30., away);
+        if (vMask.w > .02) { // wind-combed snow with blue hollows and glints that wink as you move
+          float comb = texture2D(uDetail, vec2(dot(vW.xz, vec2(.8,.6))*.012, dot(vW.xz, vec2(-.6,.8))*.085)).r;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.6,.78,1.), smoothstep(.56,.4,comb)*vMask.w*(1.-wall)*.85);
+          vec2 cell = floor(vW.xz*5.); float g1 = fract(sin(dot(cell, vec2(12.99,78.23)))*43758.5);
+          float wink = step(.965, g1)*smoothstep(.32, .05, length(fract(vW.xz*5.) - .5))*smoothstep(.55, 1., sin(g1*900. + uTime*1.6 + dot(cameraPosition.xz, vec2(.9,.7))));
+          lavaGlow += vec3(.75,.9,1.)*wink*vMask.w*smoothstep(34., 10., away)*1.1;
+        }
+        float heaven = clamp(-vMask.z, 0., 1.);
+        if (heaven > .02) { // mended-with-gold seams, brightest close by
+          float sg = texture2D(uDetail, vW.xz*.0145 + (db.r-.5)*.09).g, thin = (1.-smoothstep(.012,.05, sg))*smoothstep(.36,.52,db.r)*heaven*(1.-wall);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92,.56,.13), thin*.9*smoothstep(260., 60., away));
+          lavaGlow += vec3(1.,.66,.2)*thin*close*(.2 + .5*smoothstep(.75, 1., sin(vW.x*.35 + vW.z*.28 - uTime*1.1)));
+        }
+        if (vMask.x > .02 && vMask.z < .1) { // wind ripples in the dry earth
+          float rp = sin(dot(vW.xz, vec2(.62,.78))*3.1 + da.r*9.);
+          diffuseColor.rgb *= 1. + (.13*smoothstep(.2,.9,rp) - .19*smoothstep(-.3,-.95,rp))*vMask.x*close*(1.-wall);
+        }`)
       .replace('#include <opaque_fragment>', 'outgoingLight = drawn(outgoingLight, pigment) + lavaGlow*(1. + .5*uManga);\n#include <opaque_fragment>');
   };
 

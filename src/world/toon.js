@@ -9,13 +9,19 @@ export const SHARED = {
   uGlow: { value: 1 },
   uNight: { value: 0 },
   uPlayer: { value: new THREE.Vector3() },
-  uWash: { value: 0 }, uManga: { value: 0 }, // drawing style of the region the player is in, 0..1
+  uWash: { value: 0 }, uManga: { value: 0 }, uFrost: { value: 0 }, uGilt: { value: 0 }, uEarth: { value: 0 }, // drawing style of the region the player is in, 0..1
   uPx: { value: Math.min(globalThis.devicePixelRatio || 1, 2) },
 };
 
-/** How a region is drawn: watercolour (sect mountains) or manga ink (demon land). Input is lit linear colour. */
+/** Which style each mood of world.js is drawn in, and how strongly. */
+export const STYLES = { mist: ['uWash', 1], demon: ['uManga', 1], dark: ['uManga', 1], snow: ['uFrost', 1], heavenly: ['uGilt', 1], wasteland: ['uEarth', 1] };
+export const STYLE_KEYS = ['uWash', 'uManga', 'uFrost', 'uGilt', 'uEarth'];
+/**
+ * How a region is drawn: watercolour (sect mountains), manga ink (demon land), cold two-tone frost (snow peaks),
+ * mother-of-pearl and gold (heavenly continent) or sun-baked brush strokes (wasteland). Input is lit linear colour.
+ */
 export const REGION_GLSL = `
-uniform float uWash, uManga, uPx;
+uniform float uWash, uManga, uFrost, uGilt, uEarth, uPx;
 vec3 drawn(vec3 c, float pigment){
   float l = dot(c, vec3(.3, .55, .15));
   if (uWash > .01) {
@@ -30,9 +36,28 @@ vec3 drawn(vec3 c, float pigment){
     m *= 1. - .6*smoothstep(.05, -.05, d - .6*tone);
     c = mix(c, m, uManga);
   }
+  if (uFrost > .01) { // shade turns to blue ice with a crisp edge, light stays white
+    float k = smoothstep(.16, .3, l + (pigment-.5)*.1);
+    vec3 f = mix(c*vec3(.6,.86,1.32) + vec3(.004,.022,.07), c*vec3(.84,.92,1.02), k);
+    f *= 1. - .1*smoothstep(.75, .35, pigment)*k;
+    c = mix(c, f, uFrost);
+  }
+  if (uGilt > .01) { // violet shade, cream light, and a faint pearl sheen between them
+    vec3 g = mix(c*vec3(.95,.86,1.18) + vec3(.045,.025,.085), c*vec3(1.09,1.02,.93) + vec3(.02,.014,0.), smoothstep(.14, .5, l));
+    g *= 1. + .09*cos(6.283*(l*1.7 + pigment*.8 + vec3(0.,.33,.67)));
+    c = mix(c, g, uGilt);
+  }
+  if (uEarth > .01) { // warm paper, and slanted dry-brush strokes where the sun does not reach
+    vec2 q = mat2(.829,-.559,.559,.829)*gl_FragCoord.xy/(uPx*5.5);
+    float row = floor(q.y), s = fract(sin(row*91.7)*437.5), len = fract(q.x*.045 + s);
+    float stroke = smoothstep(.36, .2, abs(fract(q.y) - .5))*smoothstep(0., .1, len)*smoothstep(1., .72 - s*.3, len);
+    vec3 e = mix(c*vec3(1.,.86,.76), c*vec3(1.1,1.02,.88), smoothstep(.08, .36, l));
+    e *= (1. - .4*stroke*smoothstep(.24, .06, l))*(.93 + .14*pigment);
+    c = mix(c, e, uEarth);
+  }
   return c;
 }`;
-export const useRegion = (shader) => { for (const k of ['uWash', 'uManga', 'uPx']) shader.uniforms[k] = SHARED[k]; };
+export const useRegion = (shader) => { for (const k of [...STYLE_KEYS, 'uPx']) shader.uniforms[k] = SHARED[k]; };
 
 const ramp = (values, filter) => {
   const t = new THREE.DataTexture(new Uint8Array(values.flatMap((v) => [v, v, v, 255])), values.length, 1, THREE.RGBAFormat);

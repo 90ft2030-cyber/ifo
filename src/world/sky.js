@@ -1,6 +1,6 @@
 // Sky dome, sun and moon, fog, and the 8-minute day that lingers on dusk.
 import * as THREE from 'three';
-import { SHARED } from './toon.js';
+import { SHARED, STYLES, STYLE_KEYS } from './toon.js';
 import { smooth } from './terrain.js';
 
 export const DAY_LENGTH = 480;
@@ -18,7 +18,7 @@ const NIGHTS = ['day', 'dusk', 'night', 'dawn'];
 // k: how strongly the continent overrides the hour
 const LANDS = {
   none: { k: 0, far: 1350, near: 130 },
-  wasteland: { k: 0, far: 1050, near: 90 },
+  wasteland: { k: 0.24, top: C('#3f86c4'), mid: C('#b9cfc4'), hor: C('#f3cf8a'), light: C('#ffe6b4'), far: 1000, near: 80 },
   mist: { k: 0.3, top: C('#4d86b8'), mid: C('#b6d6dc'), hor: C('#e6f1e6'), light: C('#fff6e0'), far: 430, near: 22 },
   snow: { k: 0.35, top: C('#3f6fb8'), mid: C('#a9c9ee'), hor: C('#eef5ff'), light: C('#fff4ea'), far: 820, near: 60 },
   demon: { k: 0.78, top: C('#2b0818'), mid: C('#84202c'), hor: C('#e8602f'), light: C('#ffa07a'), far: 700, near: 45 },
@@ -28,7 +28,7 @@ const LANDS = {
 
 const VS = `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*vec4(mat3(viewMatrix)*position, 1.); gl_Position = p.xyww; }`;
 const FS = `
-uniform vec3 uTop, uMid, uHor, uFog, uSunCol, uCloud; uniform vec3 uSun, uMoon; uniform float uStars, uTime, uSunK, uMoonK; uniform sampler2D uDetail; varying vec3 vD;
+uniform vec3 uTop, uMid, uHor, uFog, uSunCol, uCloud; uniform vec3 uSun, uMoon; uniform float uStars, uTime, uSunK, uMoonK, uAurora, uHalo; uniform sampler2D uDetail; varying vec3 vD;
 float hash(vec3 p){ p = fract(p*.3183+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 void main(){
   vec3 d = normalize(vD); float y = d.y;
@@ -51,6 +51,25 @@ void main(){
   vec3 gal = mix(vec3(.52,.2,1.), vec3(1.,.32,.72), smoothstep(.75,.1,r))*body*1.05 + (vec3(1.,.8,.9)*core + vec3(.85,.3,.75)*exp(-r*r*16.)*.55)*step(.2,gz);
   vec3 q2 = d*190.; float h2 = hash(floor(q2)); gal += vec3(1.,.85,1.)*step(.93, h2)*smoothstep(.45,.1,length(fract(q2)-.5))*(body*1.3+.25*fall);
   c += (st*vec3(.95,.92,1.) + gal*.95)*uStars*up;
+  // northern lights over the snow peaks
+  if (uAurora > .01 && y > .04) {
+    vec3 au = vec3(0.); vec2 b = d.xz/(y+.22);
+    for (int i=0;i<7;i++) {
+      float k = float(i)/7.; vec2 v = b*(1.+k*.3);
+      float w = texture2D(uDetail, vec2(v.x*.05 + uTime*.0016, .37)).r - .5, r = texture2D(uDetail, vec2(v.x*.32 - uTime*.004, .7)).r;
+      float line = smoothstep(.17, 0., abs(v.y + 1.15 + w*3.4)) + .7*smoothstep(.13, 0., abs(v.y - 1.5 + w*2.6));
+      au += line*(.25 + 1.3*r*r)*(1.-k)*mix(vec3(.12,1.,.62), vec3(.5,.3,1.), k*1.25);
+    }
+    c += au*.42*uAurora*smoothstep(.04,.2,y);
+  }
+  // rings of light over the heavenly continent
+  if (uHalo > .01) {
+    float ha = acos(clamp(dot(d, normalize(vec3(-.3,.42,-.85))), -1., 1.)), hr = 0.;
+    for (int i=0;i<3;i++) { float R = .2 + float(i)*.13; hr += smoothstep(.0075 - float(i)*.0016, 0., abs(ha - R))*(1. - float(i)*.24); }
+    float spoke = smoothstep(.93, 1., cos(atan(d.x + .3, y - .42)*12. + uTime*.03))*smoothstep(.33,.34,ha)*smoothstep(.46,.45,ha);
+    c = mix(c, vec3(1.,.86,.5)*1.12, clamp(hr*.8 + spoke*.45, 0., 1.)*uHalo*up*.85);
+    c += vec3(1.,.8,.55)*exp(-ha*3.2)*.16*uHalo*up;
+  }
   // sun, moon
   float sd = dot(d, uSun);
   c += uSunCol*(pow(max(sd,0.), 9.)*.32 + pow(max(sd,0.), 90.)*.4)*uSunK*up;
@@ -74,7 +93,7 @@ void main(){
 export function createSky(scene, high, detail) {
   const u = {
     uTop: { value: C('#000') }, uMid: { value: C('#000') }, uHor: { value: C('#000') }, uFog: { value: C('#000') }, uSunCol: { value: C('#fff') }, uCloud: { value: C('#fff') },
-    uSun: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3() }, uStars: { value: 0 }, uSunK: { value: 1 }, uMoonK: { value: 0 }, uTime: SHARED.uTime, uDetail: { value: detail },
+    uSun: { value: new THREE.Vector3() }, uMoon: { value: new THREE.Vector3() }, uStars: { value: 0 }, uSunK: { value: 1 }, uMoonK: { value: 0 }, uAurora: { value: 0 }, uHalo: { value: 0 }, uTime: SHARED.uTime, uDetail: { value: detail },
   };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false }));
   dome.frustumCulled = false; dome.renderOrder = -100; dome.matrixAutoUpdate = false;
@@ -127,6 +146,7 @@ export function createSky(scene, high, detail) {
     const moonV = u.uMoon.value.set(0.55, 0.62 + Math.sin(t * 6) * 0.1, 0.5).normalize();
     u.uSunCol.value.copy(cur.light); u.uSunK.value = (1 - smooth(0.62, 0.69, t) + smooth(0.93, 0.98, t)) * (1 - land.dark * 0.9); u.uMoonK.value = Math.max(smooth(0.66, 0.72, t) * (1 - smooth(0.9, 0.95, t)), land.dark * 0.6);
     u.uStars.value = Math.max(smooth(0.52, 0.7, t) * (1 - smooth(0.9, 0.96, t)), land.dark * 0.85, w[1] * 0.12);
+    u.uAurora.value = SHARED.uFrost.value * Math.max(0.12, night, w[1] * 0.6, w[3] * 0.5); u.uHalo.value = SHARED.uGilt.value;
     u.uCloud.value.copy(cur.hor).lerp(cur.light, 0.35).multiplyScalar(1 - night * 0.35);
     const useMoon = t > 0.665 && t < 0.945, sw = Math.min(1, Math.abs(t - 0.665) / 0.02, Math.abs(t - 0.945) / 0.015);
     const v = useMoon ? moonV : sunV, px = Math.round(p.x / 3) * 3, pz = Math.round(p.z / 3) * 3, ly = Math.max(0.3, v.y), py = Math.round(p.y / 3) * 3;
@@ -136,8 +156,8 @@ export function createSky(scene, high, detail) {
     lit.value.copy(cur.light).multiplyScalar(sun.intensity * 0.68).add(tmp.copy(cur.sky).multiplyScalar(hemi.intensity * 0.9)).multiplyScalar(1 / Math.PI);
     const nightish = Math.max(night, land.dark, w[1] * 0.35);
     SHARED.uNight.value = nightish; SHARED.uGlow.value = 0.45 + nightish * 0.9;
-    SHARED.uWash.value += ((zone === 'mist' ? 1 : zone === 'snow' ? 0.2 : 0) - SHARED.uWash.value) * a;
-    SHARED.uManga.value += ((zone === 'demon' || zone === 'dark' ? 1 : 0) - SHARED.uManga.value) * a;
+    const [style, much] = STYLES[zone] || ['', 0];
+    for (const k of STYLE_KEYS) SHARED[k].value += ((k === style ? much : 0) - SHARED[k].value) * a;
     SHARED.uRim.value.copy(cur.mid).multiplyScalar(0.5).addScalar(0.05);
   }
   return { update, uniforms: u, fog, lit, sun, setTimeOfDay(v, elapsed = 0) { shift = v - START - elapsed / DAY_LENGTH; } };

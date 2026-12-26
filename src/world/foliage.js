@@ -69,6 +69,30 @@ const SPECIES = {
     if (near) b.add(rock(0.8, 4, 0), '#3a2038', { p: [0, 0, 0], s: [1.4, 0.5, 1.2], flat: true });
   } },
 };
+// Landmarks of a region's style. They stand where a boulder or a dry tree would, with the same footprint.
+Object.assign(SPECIES, {
+  ice: { r: 1.1, h: 3.6, make(b, near) {
+    for (const [x, z, r, h, a] of [[0, 0, 0.62, 4.1, 0.1], [0.75, 0.25, 0.4, 2.7, -0.42], [-0.7, 0.3, 0.42, 2.4, 0.48], ...(near ? [[0.1, -0.75, 0.34, 1.9, 0.12], [-0.2, 0.85, 0.28, 1.4, -0.1]] : [])]) {
+      const up = h * 0.72, t = (q, y) => (y > h * 0.62 ? '#f2fbff' : y > h * 0.25 ? '#a5dcf6' : '#5fa6dc');
+      b.add(cyl(r * 0.82, r, up, near ? 6 : 4), '#a5dcf6', { p: [x - a * up * 0.5, up / 2 - 0.4, z], r: [z * 0.25, x, a], flat: true, glow: 0.22, tint: t });
+      b.add(cone(r * 0.82, h * 0.34, near ? 6 : 4), '#f2fbff', { p: [x - a * (up + h * 0.17), up + h * 0.17 - 0.4, z + z * 0.25 * h * 0.45], r: [z * 0.25, x, a], flat: true, glow: 0.3 });
+    }
+    b.add(rock(0.9, 5, 0), '#e8f2ff', { p: [0, 0, 0], s: [1.5, 0.45, 1.35], flat: true });
+  } },
+  lotus: { r: 1.1, h: 2.6, make(b, near) { // stone lotus holding a light
+    b.add(cyl(0.5, 0.95, 0.7, near ? 10 : 6), '#d9d2f2', { p: [0, 0.15, 0] }); if (near) b.add(cyl(0.99, 1.02, 0.12, 10), '#e2b04a', { p: [0, 0.02, 0] });
+    for (const [n, out, len, tilt, c] of [[near ? 8 : 5, 0.45, 1.5, 0.95, '#f3c4e2'], [near ? 6 : 4, 0.3, 1.65, 0.5, '#fbe3f2']]) for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283 + tilt; b.push(0, 0.5, 0, a); b.add(cone(0.42, len, near ? 6 : 4), c, { p: [0, Math.cos(tilt) * len * 0.5, out + Math.sin(tilt) * len * 0.5], r: [tilt, 0, 0], s: [1, 1, 0.3], tint: (q, y) => (y > 1.45 ? '#ffd98a' : c) }); b.pop();
+    }
+    b.add(new THREE.IcosahedronGeometry(0.34, near ? 1 : 0), '#ffe08a', { p: [0, 1.35, 0], glow: 0.9, ink: 0 });
+  } },
+  banner: { r: 0.35, h: 5, make(b, near) { // torn war banner left in the canyon
+    b.add(cyl(0.06, 0.1, 5.4, near ? 6 : 4), '#5b3b28', { p: [0, 2.3, 0], r: [0, 0, 0.07] }); b.add(cyl(0.045, 0.045, 1.5, 4), '#5b3b28', { p: [0.42, 4.45, 0], r: [0, 0, PI / 2] });
+    const g = new THREE.PlaneGeometry(1.15, 2.9, near ? 4 : 1, near ? 7 : 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), low = (1.45 - y) / 2.9; p.setXYZ(i, x, y + (low > 0.95 ? Math.abs(Math.sin(x * 9)) * 0.75 : 0), Math.sin(x * 3 + y * 2.1) * 0.16 * low); }
+    g.computeVertexNormals(); b.add(g, '#a8362a', { p: [0.5, 2.98, 0.02], tint: (x, y) => (y > 4.15 || Math.hypot(x - 0.5, (y - 3.3)) < 0.3 ? '#e0a84a' : y < 2.2 ? '#7d2a24' : '#a8362a') });
+    if (near) for (let i = 0; i < 3; i++) b.add(rock(0.32, i + 2, 0), '#b9a894', { p: [Math.cos(i * 2.1) * 0.35, 0, Math.sin(i * 2.1) * 0.35], flat: true });
+  } },
+});
 const NAMES = Object.keys(SPECIES);
 
 export function scatter(blockers, colliders) {
@@ -97,9 +121,11 @@ export function scatter(blockers, colliders) {
     else if (land === 'heavenly') kind = r1 < smoothP(grove, 0.42, 0.62) * 0.42 ? (r2 < 0.72 ? 'cherry' : 'silver') : r1 > 0.95 ? (r2 < 0.3 ? 'boulder' : 'silver') : null;
     else kind = r1 < 0.05 + smoothP(grove, 0.35, 0.6) * 0.3 ? 'dead' : r1 > 0.91 ? 'shard' : null;
     if (!kind) continue;
-    const S = SPECIES[kind], k = (0.75 + r2 * 0.65) * (kind === 'spike' ? 0.7 + r3 * 0.8 : 1);
+    if (kind === 'boulder' && land === 'heavenly') kind = 'lotus'; else if (kind === 'boulder' && land === 'wasteland' && h > 13 && regionWeights(x, z, rw)[0] > 0.55) kind = 'ice'; else if (kind === 'dry' && r2 < 0.4) kind = 'banner';
+    let small = 1; if (kind === 'snowpine' && (r3 * 9) % 1 < 0.2) { kind = 'ice'; small = 0.46; } // a cluster no wider than the pine it replaces
+    const S = SPECIES[kind], k = (0.75 + r2 * 0.65) * (kind === 'spike' ? 0.7 + r3 * 0.8 : small);
     m.compose(p.set(x, h - sl * S.r * k, z), q.setFromEuler(e.set((r1 - 0.5) * 0.1, r3 * 6.28, 0)), s.set(k, k * (0.9 + r3 * 0.25), k));
-    c.setScalar(0.86 + r3 * 0.28); if (kind === 'maple' && r2 > 0.6) c.setRGB(1.6, 0.75, 0.55); if (kind === 'boulder' && land === 'heavenly') c.setRGB(1, 0.98, 1.4);
+    c.setScalar(0.86 + r3 * 0.28); if (kind === 'maple' && r2 > 0.6) c.setRGB(1.6, 0.75, 0.55);
     lists[kind].push({ x, z, m: m.toArray(), c: [c.r, c.g, c.b] });
     colliders.push({ x, z, r: S.r * k, h: S.h * k });
   }
@@ -122,7 +148,7 @@ const swayPatch = (mat) => {
   };
   return mat;
 };
-const RIGID = new Set(['boulder', 'spire', 'spike', 'shard']);
+const RIGID = new Set(['boulder', 'spire', 'spike', 'shard', 'ice', 'lotus']);
 
 export function createTrees(scene, lists, high) {
   const nearR = high ? 78 : 42, farR = high ? 460 : 230, sets = [];
@@ -216,7 +242,7 @@ export function createMotes(scene, high) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aS', new THREE.BufferAttribute(s, 1));
   const D = (c, vx, vy, size, glow, k, sway) => ({ c: new THREE.Color(c), v: new THREE.Vector3(vx, vy, vx * 0.4), size, glow, k, sway });
   const Z = {
-    heavenly: D('#ffb3d6', 1.1, -0.7, 0.2, 0, 1, 1.0), demon: D('#ff7a2e', 0.7, 1.5, 0.12, 1, 1, 0.7), snow: D('#ffffff', 2.2, -1.9, 0.13, 0, 1, 0.6),
+    heavenly: D('#ffb3d6', 1.1, -0.7, 0.2, 0, 1, 1.0), demon: D('#ff7a2e', 0.7, 1.5, 0.12, 1, 1, 0.7), snow: D('#ffffff', 2.6, -1.9, 0.15, 0, 1, 0.8),
     dark: D('#a274ff', 0.2, 0.5, 0.17, 1, 0.9, 1.2), wasteland: D('#f1cf8e', 3.2, 0.1, 0.09, 0, 0.6, 0.5), mist: D('#e4f3e2', 0.9, -0.35, 0.13, 0, 0.6, 1.0), none: D('#ffffff', 1.5, 0.1, 0.07, 0, 0.25, 0.5), firefly: D('#ffe27a', 0.15, 0.1, 0.13, 1, 0.8, 1.5),
   };
   const u = { uTime: SHARED.uTime, uPlayer: SHARED.uPlayer, uC: { value: new THREE.Color() }, uDrift: { value: new THREE.Vector3() }, uSize: { value: 0.1 }, uGlow: { value: 0 }, uK: { value: 0 }, uSway: { value: 1 }, uPx: { value: 500 } };

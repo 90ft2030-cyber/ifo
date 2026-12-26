@@ -174,6 +174,7 @@ await check('reload right after the last boss still shows the ending', async () 
 
 }
 // ---------------------------------------------------------------- sword fight
+import { LANDMARKS } from '../../src/data/lore.js';
 import { FRUITS } from '../../src/data/fruits.js';
 const ids = FRUITS.map((f) => f.id);
 const arena = async () => { const f = await open(); await f.load(); await f.start('بداية جديدة'); await f.debug('teleport', 791, -360); await f.frames(4); return f; };
@@ -235,6 +236,16 @@ await check('arms: a crescent and a crack in the ground reach a far foe; swappin
 });
 await f.ctx.close();
 }
+if (part('lands')) await check('lands: every region is drawn in its own style, day and night, without errors', async () => {
+  const f = await arena(); await f.debug('giveQi', 9000); const at = { frost: [560, -560], gilt: [250, 640], earth: [330, -300], wash: null, manga: null };
+  const sect = await f.debug('lair', 'demon'); at.manga = [sect.x + 50, sect.z]; at.wash = [LANDMARKS.find((l) => l.id === 'sect').pos[0], LANDMARKS.find((l) => l.id === 'sect').pos[1] + 20];
+  for (const [style, [x, z]] of Object.entries(at)) {
+    await f.debug('teleport', x, z); await heal(f); await f.until((k) => { const g = window.__game, s = g.state(); g.debug.clearFoes(); g.debug.setHp(1e9); return s.style[k] > 0.85; }, style);
+    const { style: now } = await f.st(); for (const k in now) if (k !== style) must(now[k] < 0.15, `${k} is still on in ${style}`);
+    for (const h of [0.15, 0.8]) { await f.debug('hour', h); await f.frames(3); } must(!f.errors.length, f.errors[0]);
+  }
+  await f.ctx.close();
+});
 if (part('foes')) {
 const f = await arena(), state = (k) => f.p.evaluate((k) => window.__game.state()[k], k);
 await check('fight: Tab locks on, every kind of enemy fights without errors', async () => {
